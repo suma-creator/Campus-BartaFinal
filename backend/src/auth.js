@@ -53,7 +53,7 @@ async function requireAuth(req, res, next, options = {}) {
 
   const user = rows[0];
 
-  if (!user || user.status !== 'active') {
+  if (!user || (user.status !== 'active' && !(options.allowInvited && user.status === 'invited'))) {
     throw new ApiError(401, 'Account is not active or does not exist');
   }
 
