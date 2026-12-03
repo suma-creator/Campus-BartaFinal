@@ -24,7 +24,7 @@ router.get('/assignments', async (req, res) => {
        left join course_assignments ex on ex.course_id=ct.course_id and ex.batch=ct.batch and ex.role='examiner'
        left join users uct on uct.id=ct.teacher_id
        left join users uex on uex.id=ex.teacher_id
-      where ct.role='course_teacher' and ct.batch='2022-23' and c.department_id=(select id from departments where code='ICT')
+      where ct.role='course_teacher'
       order by c.code, ct.batch`);
   res.json({ assignments: rows });
 });
@@ -35,12 +35,12 @@ router.post('/assignments', async (req, res) => {
   if (![course_id, course_teacher_id, examiner_id].every((v) => typeof v === 'string' && uuid.test(v))) {
     throw new ApiError(400, 'course_id, course_teacher_id and examiner_id must be valid UUIDs');
   }
-  if (batch !== '2022-23') throw new ApiError(400, 'এই পর্যায়ে শুধু 2022-23 Batch-এর assignment করা যাবে');
+  if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) throw new ApiError(400, 'A valid batch is required');
   if (!['A', 'B'].includes(course_teacher_final_part)) throw new ApiError(400, 'course_teacher_final_part must be A or B');
   if (course_teacher_id === examiner_id) throw new ApiError(400, 'Course Teacher and Examiner must be two different teachers');
 
   const result = await withTx(async (c) => {
-    const course = await c.query("select c.id, c.department_id from courses c join departments d on d.id=c.department_id where c.id=$1 and d.code='ICT'", [course_id]);
+    const course = await c.query("select c.id, c.department_id from courses c where c.id=$1", [course_id]);
     if (!course.rows[0]) throw new ApiError(404, 'Course not found');
     const teachers = await c.query("select id from users where id = any($1::uuid[]) and role='teacher' and status='active' and department_id=$2", [[course_teacher_id, examiner_id], course.rows[0]?.department_id]);
     if (teachers.rows.length !== 2) throw new ApiError(400, 'Both assigned users must be active teachers');
@@ -85,8 +85,7 @@ router.get('/sheets', async (req, res) => {
   const { rows } = await pool.query(
     `select s.id, s.batch, s.status, s.teacher_status, s.examiner_status, s.published_at, c.code, c.title, c.semester_no
        from result_sheets s join courses c on c.id = s.course_id
-      where s.batch='2022-23' and c.department_id=(select id from departments where code='ICT')
-        and ($1::sheet_status is null or s.status = $1::sheet_status) order by c.semester_no, c.code`, [status || null]);
+      where ($1::sheet_status is null or s.status = $1::sheet_status) order by c.semester_no, c.code`, [status || null]);
   res.json({ sheets: rows });
 });
 
@@ -135,7 +134,7 @@ router.post('/sheets/:id/correction', async (req, res) => {
 
 // Read-only setup data for the Admin account-creation form.
 router.get('/departments', async (req, res) => {
-  const { rows } = await pool.query("select id, code, name from departments where code='ICT' order by code");
+  const { rows } = await pool.query("select id, code, name from departments order by name, code");
   res.json({ departments: rows });
 });
 
@@ -144,7 +143,7 @@ router.get('/users/teachers', async (req, res) => {
     `select id, login_id, name, email
        from users
       where role='teacher' and status='active'
-        and department_id=(select id from departments where code='ICT')
+        
       order by name, login_id`
   );
   res.json({ teachers: rows });
@@ -152,15 +151,15 @@ router.get('/users/teachers', async (req, res) => {
 
 router.get('/users/students', async (req, res) => {
   const batch = req.query.batch;
-  if (batch !== '2022-23') {
-    throw new ApiError(400, 'এই পর্যায়ে শুধু 2022-23 Batch-এর Student list পাওয়া যাবে');
+  if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) {
+    throw new ApiError(400, 'A valid batch query parameter is required');
   }
   const { rows } = await pool.query(
     `select id, login_id, name, email, batch
        from users
-      where role='student' and status='active' and batch='2022-23'
+      where role='student' and status='active' and batch=$1
       order by login_id`,
-    []
+    [batch.trim()]
   );
   res.json({ students: rows });
 });
@@ -178,7 +177,7 @@ router.get('/courses', async (req, res) => {
   const { rows } = await pool.query(
     `select id, code, title, course_type, credit, semester_no, is_active
        from courses
-      where department_id=$1 and department_id=(select id from departments where code='ICT') and ($2::int is null or semester_no=$2)
+      where department_id=$1 and ($2::int is null or semester_no=$2)
         and ($3::boolean or is_active=true)
       order by semester_no, code`,
     [departmentId, semester, includeInactive]
@@ -205,8 +204,8 @@ function validateCourse(body) {
 
 router.post('/courses', async (req, res) => {
   const course = validateCourse(req.body || {});
-  const dept = await pool.query("select id from departments where id=$1 and code='ICT'", [course.department_id]);
-  if (!dept.rows[0]) throw new ApiError(400, 'শুধু ICT Department-এর Course যোগ করা যাবে');
+  const dept = await pool.query("select id from departments where id=$1", [course.department_id]);
+  if (!dept.rows[0]) throw new ApiError(400, 'Department not found');
   const created = await withTx(async (c) => {
     const { rows } = await c.query(
       `insert into courses (department_id, code, title, course_type, credit, semester_no)
@@ -224,7 +223,7 @@ router.post('/courses/:id/update', async (req, res) => {
   if (!COURSE_UUID.test(req.params.id)) throw new ApiError(400, 'Invalid course ID');
   const course = validateCourse(req.body || {});
   const dept = await pool.query("select id from departments where id=$1 and code='ICT'", [course.department_id]);
-  if (!dept.rows[0]) throw new ApiError(400, 'শুধু ICT Department-এর Course update করা যাবে');
+  if (!dept.rows[0]) throw new ApiError(400, 'Department not found');
   const updated = await withTx(async (c) => {
     const previous = await c.query('select * from courses where id=$1 for update', [req.params.id]);
     if (!previous.rows[0]) throw new ApiError(404, 'Course not found');
@@ -303,11 +302,11 @@ router.post('/users/:id/enrollments', async (req, res) => {
   if (!Array.isArray(courseIds) || courseIds.some((id) => typeof id !== 'string' || !uuid.test(id)) || new Set(courseIds).size !== courseIds.length) {
     throw new ApiError(400, 'course_ids must be an array of unique course UUIDs');
   }
-  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active' and batch='2022-23' and department_id=(select id from departments where code='ICT')", [studentId]);
+  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active'", [studentId]);
   if (!student.rows[0]) throw new ApiError(404, 'Active student not found');
   if (courseIds.length) {
     const courses = await pool.query(
-      "select id from courses where id = any($1::uuid[]) and department_id=$2 and is_active=true and department_id=(select id from departments where code='ICT')", 
+      "select id from courses where id = any($1::uuid[]) and department_id=$2 and is_active=true", 
       [courseIds, student.rows[0].department_id]
     );
     if (courses.rows.length !== courseIds.length) throw new ApiError(400, 'One or more courses do not belong to the student department');
