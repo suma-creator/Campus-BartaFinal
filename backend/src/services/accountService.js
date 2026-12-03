@@ -218,19 +218,18 @@ async function createAccount(body, role, actorId) {
   const temporaryPassword =
     randomBytes(18).toString('base64url');
 
-  // Pilot scope: ICT Department only.
+  // Accept any department that exists in the university database.
+  // Department scoping is enforced by the selected department ID and
+  // the account-creation permissions, not by a hard-coded pilot code.
   const department = await pool.query(
     `SELECT id
        FROM departments
-      WHERE id = $1 AND code = $2`,
-    [common.department_id, 'ICT']
+      WHERE id = $1`,
+    [common.department_id]
   );
 
   if (!department.rows[0]) {
-    throw new ApiError(
-      400,
-      'এই পর্যায়ে শুধু ICT Department-এর account তৈরি করা যাবে'
-    );
+    throw new ApiError(400, 'The selected department does not exist');
   }
 
   let extra = {};
@@ -241,13 +240,6 @@ async function createAccount(body, role, actorId) {
       'batch',
       30
     );
-
-    if (batch !== '2022-23') {
-      throw new ApiError(
-        400,
-        'এই পর্যায়ে শুধু 2022-23 Batch-এর Student account তৈরি করা যাবে'
-      );
-    }
 
     const section = optionalString(
       body.section,
