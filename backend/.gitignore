@@ -1,0 +1,39 @@
+
+node_modules/
+.env
+.env.*
+!.env.example
+
+*.log
+npm-debug.log*
+
+coverage/
+.DS_Store
+
+campus_barta_review.zip
+
+# Local-only admin and testing scripts
+scripts/create-local-admin.js
+scripts/reset-local-admin-password.js
+scripts/test-local-*.js
+scripts/test-supabase-auth.js
+scripts/setup-attendance-test-accounts.js
+
+# Accidental empty files
+/Xsupabase
+/docker
+/node
+/powershell
+/type
+
+# Local backup files
+*.bak
+# Local debug and backup files
+*_debug.txt
+*.backup
+merge-conflicts.txt
+local_schema_check.sql
+/curl
+/findstr
+/git
+/create-users.js

@@ -1,0 +1,1590 @@
+import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import '../services/app_localizations.dart';
+import '../theme/app_colors.dart';
+import '../theme/theme_controller.dart';
+import '../widgets/feature_tile.dart';
+import 'login_screen.dart';
+import 'directory_screen.dart';
+import 'results_screen.dart';
+import 'admin_results_screen.dart';
+import 'admin_users_screen.dart';
+import 'admin_courses_screen.dart';
+import 'admin_assignments_screen.dart';
+import 'attendance_screen.dart';
+import 'profile_screen.dart';
+import 'language_selection_screen.dart';
+
+String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
+
+class _Feature {
+  final String label;
+  final IconData icon;
+  const _Feature(this.label, this.icon);
+}
+
+class HomeScreen extends StatelessWidget {
+  final AppUser user;
+  const HomeScreen({super.key, required this.user});
+
+  static const _manageUsers = _Feature('Manage Users', Icons.manage_accounts_outlined);
+  static const _publishResults = _Feature('Publish Results', Icons.fact_check_outlined);
+  static const _routine = _Feature('Class Routine', Icons.calendar_view_week_outlined);
+  static const _directory = _Feature('Directory', Icons.contacts_outlined);
+  static const _enterMarks = _Feature('Enter Marks', Icons.edit_note_outlined);
+  static const _myClasses = _Feature('My Classes', Icons.class_outlined);
+  static const _myResults = _Feature('My Results', Icons.assessment_outlined);
+  static const _calendar = _Feature('Calendar', Icons.calendar_month_outlined);
+  static const _attendance = _Feature('Attendance', Icons.fact_check_outlined);
+
+  List<_Feature> get _menu {
+    switch (user.role) {
+      case 'admin':
+        return [_manageUsers, _publishResults, _routine, _directory];
+      case 'teacher':
+        return [_enterMarks, _attendance, _myClasses, _directory];
+      default:
+        return [_myResults, _attendance, _routine, _calendar, _directory];
+    }
+  }
+
+  String get _title {
+    switch (user.role) {
+      case 'admin':
+        return 'Admin Dashboard';
+      case 'teacher':
+        return 'Teacher Home';
+      default:
+        return 'Student Home';
+    }
+  }
+
+  Future<void> _logout(BuildContext context) async {
+    await AuthService.logout();
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
+  void _toggleTheme(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    themeController.setMode(isDark ? ThemeMode.light : ThemeMode.dark);
+  }
+
+  void _open(BuildContext context, _Feature item) {
+    if (item.label == 'Directory') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DirectoryScreen()));
+    } else if (item.label == 'My Results') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ResultsScreen()));
+    } else if (item.label == 'Attendance') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceScreen(userRole: user.role)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_tr(context, '${item.label} module is not connected yet.'))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (user.role == 'admin') {
+      return _AdminDashboard(
+        user: user,
+        onLogout: () => _logout(context),
+        onTheme: () => _toggleTheme(context),
+      );
+    }
+    if (user.role == 'student') {
+      return _StudentDashboard(
+        user: user,
+        onLogout: () => _logout(context),
+        onTheme: () => _toggleTheme(context),
+      );
+    }
+    if (user.role == 'teacher') {
+      return _TeacherDashboard(
+        user: user,
+        onLogout: () => _logout(context),
+        onTheme: () => _toggleTheme(context),
+      );
+    }
+
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_tr(context, _title)),
+        actions: [
+          IconButton(
+            tooltip: _tr(context, 'Light / dark mode'),
+            icon: Icon(theme.brightness == Brightness.dark ? Icons.light_mode : Icons.dark_mode),
+            onPressed: () => _toggleTheme(context),
+          ),
+          IconButton(tooltip: _tr(context, 'Logout'), icon: const Icon(Icons.logout), onPressed: () => _logout(context)),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${_tr(context, 'Welcome')}, ${user.name}', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 5),
+                Text(user.email, style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.gray)),
+                const SizedBox(height: 10),
+                Chip(label: Text(_tr(context, 'Campus Barta'))),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(_tr(context, 'Quick access'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.1,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: _menu.map((item) => FeatureTile(
+              icon: item.icon,
+              label: _tr(context, item.label),
+              onTap: () => _open(context, item),
+            )).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminDashboard extends StatefulWidget {
+  final AppUser user;
+  final VoidCallback onLogout;
+  final VoidCallback onTheme;
+
+  const _AdminDashboard({
+    required this.user,
+    required this.onLogout,
+    required this.onTheme,
+  });
+
+  @override
+  State<_AdminDashboard> createState() => _AdminDashboardState();
+}
+
+class _AdminDashboardState extends State<_AdminDashboard> {
+  int _selectedTab = 0;
+
+  static const List<_Feature> _adminFeatures = [
+    _Feature('Users', Icons.people_alt_outlined),
+    _Feature('Roles', Icons.admin_panel_settings_outlined),
+    _Feature('Courses', Icons.menu_book_outlined),
+    _Feature('Assignments', Icons.assignment_ind_outlined),
+    _Feature('Routine', Icons.calendar_view_week_outlined),
+    _Feature('Calendar', Icons.calendar_month_outlined),
+    _Feature('Results', Icons.fact_check_outlined),
+    _Feature('Notices', Icons.campaign_outlined),
+    _Feature('Moderation', Icons.shield_outlined),
+  ];
+
+  void _showModuleMessage(String module) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_tr(context, '$module module will be connected to the backend next.'))),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 4,
+        leading: Builder(
+          builder: (context) => IconButton(
+            tooltip: _tr(context, 'Open menu'),
+            icon: const Icon(Icons.menu),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_tr(context, 'Admin')),
+            Text(
+              'Controller of Examination Office',
+              style: theme.textTheme.labelSmall?.copyWith(color: AppColors.white.withOpacity(.72)),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: _tr(context, 'Change theme'),
+            onPressed: widget.onTheme,
+            icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+          ),
+          IconButton(
+            tooltip: _tr(context, 'My profile'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ProfileScreen(user: widget.user),
+            )),
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
+          IconButton(
+            tooltip: _tr(context, 'Logout'),
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: AppColors.charcoal,
+                padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const CircleAvatar(
+                      radius: 29,
+                      backgroundColor: AppColors.primary,
+                      child: Icon(Icons.admin_panel_settings_outlined,
+                          color: AppColors.charcoal, size: 32),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(widget.user.name,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                            color: AppColors.white, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(widget.user.email,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.white.withOpacity(.75))),
+                    const SizedBox(height: 8),
+                    Text(_tr(context, 'Administrator'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                            color: AppColors.primary, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.dashboard_outlined),
+                      title: Text(_tr(context, 'Dashboard')),
+                      onTap: () => Navigator.pop(context),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.manage_accounts_outlined),
+                      title: Text(_tr(context, 'Account Management')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const AdminUsersScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.menu_book_outlined),
+                      title: Text(_tr(context, 'Course Management')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const AdminCoursesScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.assignment_ind_outlined),
+                      title: Text(_tr(context, 'Teacher Assignment')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const AdminAssignmentsScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.fact_check_outlined),
+                      title: Text(_tr(context, 'Result Management')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const AdminResultsScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.contacts_outlined),
+                      title: Text(_tr(context, 'Directory')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const DirectoryScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.calendar_month_outlined),
+                      title: Text(_tr(context, 'Academic Calendar')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showModuleMessage('Calendar');
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.campaign_outlined),
+                      title: Text(_tr(context, 'Notices')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showModuleMessage('Notices');
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.translate),
+                title: Text(_tr(context, 'Language Settings')),
+                subtitle: Text(_tr(context, 'Change language')),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const LanguageSelectionScreen()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.account_circle_outlined),
+                title: Text(_tr(context, 'My Profile')),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ProfileScreen(user: widget.user)));
+                },
+              ),
+              ListTile(
+                leading: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+                title: Text(_tr(context, 'Change theme')),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onTheme();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: Text(_tr(context, 'Logout')),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onLogout();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+          children: [
+            Text(
+              'Welcome, ${widget.user.name}',
+              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _tr(context, 'University administration at a glance'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.gray),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Pending results'), icon: Icons.pending_actions_outlined)),
+                SizedBox(width: 10),
+                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Approvals'), icon: Icons.approval_outlined)),
+                SizedBox(width: 10),
+                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Reports'), icon: Icons.bar_chart_outlined)),
+              ],
+            ),
+            const SizedBox(height: 22),
+            _SectionHeading(title: _tr(context, 'Manage'), trailing: '8 modules'),
+            const SizedBox(height: 12),
+            GridView.builder(
+              itemCount: _adminFeatures.length,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                crossAxisSpacing: 9,
+                mainAxisSpacing: 10,
+                childAspectRatio: .82,
+              ),
+              itemBuilder: (context, index) {
+                final feature = _adminFeatures[index];
+                return _AdminFeatureTile(
+                  feature: feature,
+                  onTap: () {
+                    if (feature.label == 'Results') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen()));
+                    } else if (feature.label == 'Users') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminUsersScreen()));
+                    } else if (feature.label == 'Courses') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminCoursesScreen()));
+                    } else if (feature.label == 'Assignments') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAssignmentsScreen()));
+                    } else {
+                      _showModuleMessage(feature.label);
+                    }
+                  },
+                );
+              },
+            ),
+            const SizedBox(height: 22),
+            _SectionHeading(title: _tr(context, 'Needs attention'), trailing: 'Live queue'),
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  children: [
+                    Icon(Icons.inbox_outlined, size: 34, color: AppColors.gray.withOpacity(.8)),
+                    const SizedBox(height: 9),
+                    Text(
+                      'No pending items to display',
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _tr(context, 'Pending results and correction requests will appear here when the admin API is connected.'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0x1FE8A835),
+                  child: Icon(Icons.history, color: AppColors.charcoal),
+                ),
+                title: Text(_tr(context, 'Audit log')),
+                subtitle: Text(_tr(context, 'Track who changed academic records')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _showModuleMessage('Audit log'),
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        onDestinationSelected: (index) {
+          setState(() => _selectedTab = index);
+          if (index == 2) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen()));
+          } else if (index != 0) {
+            const tabs = ['Home', 'Users', 'Results', 'Content', 'More'];
+            _showModuleMessage(tabs[index]);
+          }
+        },
+        destinations: [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: _tr(context, 'Home')),
+          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: _tr(context, 'Users')),
+          NavigationDestination(icon: Icon(Icons.fact_check_outlined), selectedIcon: Icon(Icons.fact_check), label: _tr(context, 'Results')),
+          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: _tr(context, 'Content')),
+          NavigationDestination(icon: Icon(Icons.grid_view_rounded), selectedIcon: Icon(Icons.grid_view), label: _tr(context, 'More')),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminStatCard extends StatelessWidget {
+  final String value;
+  final String label;
+  final IconData icon;
+
+  const _AdminStatCard({required this.value, required this.label, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: AppColors.primary, size: 20),
+            const SizedBox(height: 9),
+            Text(value, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Text(label, maxLines: 2, style: theme.textTheme.labelSmall?.copyWith(color: AppColors.gray, height: 1.2)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  final String title;
+  final String? trailing;
+
+  const _SectionHeading({required this.title, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(child: Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+        if (trailing != null) Text(trailing!, style: theme.textTheme.labelSmall?.copyWith(color: AppColors.gray)),
+      ],
+    );
+  }
+}
+
+class _AdminFeatureTile extends StatelessWidget {
+  final _Feature feature;
+  final VoidCallback onTap;
+
+  const _AdminFeatureTile({required this.feature, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: theme.dividerColor),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(feature.icon, color: AppColors.primary, size: 25),
+              const SizedBox(height: 7),
+              Text(
+                _tr(context, feature.label),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.15),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Student home screen following the approved Campus Barta screen reference.
+class _StudentDashboard extends StatefulWidget {
+  final AppUser user;
+  final VoidCallback onLogout;
+  final VoidCallback onTheme;
+
+  const _StudentDashboard({
+    required this.user,
+    required this.onLogout,
+    required this.onTheme,
+  });
+
+  @override
+  State<_StudentDashboard> createState() => _StudentDashboardState();
+}
+
+class _StudentDashboardState extends State<_StudentDashboard> {
+  int _selectedTab = 0;
+
+  void _showComingSoon(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_tr(context, '$feature will be available in a future update.'))),
+    );
+  }
+
+  void _openResults() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ResultsScreen()),
+    );
+  }
+
+  void _openAttendance() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const AttendanceScreen(userRole: 'student'),
+      ),
+    );
+  }
+
+  void _openDirectory() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const DirectoryScreen()),
+    );
+  }
+
+  void _openMore() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.account_circle_outlined),
+                title: Text(_tr(context, 'My Profile')),
+                subtitle: Text(widget.user.email),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => ProfileScreen(user: widget.user),
+                  ));
+                },
+              ),
+              const Divider(),
+              _MoreMenuTile(
+                icon: Icons.menu_book_outlined,
+                title: _tr(context, 'Question Bank'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showComingSoon('Question Bank');
+                },
+              ),
+              _MoreMenuTile(
+                icon: Icons.calendar_month_outlined,
+                title: _tr(context, 'Academic Calendar'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showComingSoon('Academic Calendar');
+                },
+              ),
+              _MoreMenuTile(
+                icon: Icons.groups_outlined,
+                title: _tr(context, 'Clubs'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showComingSoon('Clubs');
+                },
+              ),
+              _MoreMenuTile(
+                icon: Icons.settings_outlined,
+                title: _tr(context, 'Settings'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  widget.onTheme();
+                },
+              ),
+              _MoreMenuTile(
+                icon: Icons.logout,
+                title: _tr(context, 'Log out'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  widget.onLogout();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _selectTab(int index) {
+    setState(() => _selectedTab = index);
+    switch (index) {
+      case 0:
+        break;
+      case 1:
+        setState(() => _selectedTab = 0);
+        _showComingSoon('Class routine');
+        break;
+      case 2:
+        setState(() => _selectedTab = 0);
+        _openResults();
+        break;
+      case 3:
+        setState(() => _selectedTab = 0);
+        _showComingSoon('Notices');
+        break;
+      case 4:
+        setState(() => _selectedTab = 0);
+        _openMore();
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 4,
+        leading: Builder(
+          builder: (context) => IconButton(
+            tooltip: _tr(context, 'Open menu'),
+            icon: const Icon(Icons.menu),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.user.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              _tr(context, 'Student · Campus Barta'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: AppColors.white.withOpacity(.75),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: _tr(context, 'Notifications'),
+            onPressed: () => _showComingSoon('Notifications'),
+            icon: const Icon(Icons.notifications_none_rounded),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: AppColors.charcoal,
+                padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const CircleAvatar(
+                      radius: 28,
+                      backgroundColor: AppColors.primary,
+                      child: Icon(
+                        Icons.person_outline,
+                        color: AppColors.charcoal,
+                        size: 32,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.user.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: AppColors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      widget.user.email,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.white.withOpacity(.72),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.home_outlined),
+                title: Text(_tr(context, 'Home')),
+                onTap: () => Navigator.pop(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.account_circle_outlined),
+                title: Text(_tr(context, 'My Profile')),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => ProfileScreen(user: widget.user),
+                  ));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.assessment_outlined),
+                title: Text(_tr(context, 'Results')),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openResults();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: Text(_tr(context, 'Attendance')),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openAttendance();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.contacts_outlined),
+                title: Text(_tr(context, 'Directory')),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openDirectory();
+                },
+              ),
+              const Spacer(),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.dark_mode_outlined),
+                title: Text(_tr(context, 'Change theme')),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onTheme();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: Text(_tr(context, 'Log out')),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onLogout();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+          children: [
+            Text(
+              "Today's classes",
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withOpacity(.16),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.calendar_today_outlined,
+                        color: AppColors.charcoal,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Your class schedule',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Your classes will appear here when the routine is published.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppColors.gray,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _showComingSoon('Class updates'),
+                child: const Padding(
+                  padding: EdgeInsets.all(15),
+                  child: Row(
+                    children: [
+                      Icon(Icons.campaign_outlined, color: AppColors.primary),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Class updates',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            SizedBox(height: 3),
+                            Text(
+                              'Updates from your class representative will appear here.',
+                              style: TextStyle(
+                                color: AppColors.gray,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: AppColors.gray),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Quick access',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  'Explore',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: AppColors.gray,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: 4,
+              crossAxisSpacing: 9,
+              mainAxisSpacing: 10,
+              childAspectRatio: .82,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _StudentActionTile(
+                  icon: Icons.bar_chart_rounded,
+                  label: _tr(context, 'Results'),
+                  onTap: _openResults,
+                ),
+                _StudentActionTile(
+                  icon: Icons.fact_check_outlined,
+                  label: _tr(context, 'Attendance'),
+                  onTap: _openAttendance,
+                ),
+                _StudentActionTile(
+                  icon: Icons.assignment_outlined,
+                  label: _tr(context, 'Assignments'),
+                  onTap: () => _showComingSoon('Assignments'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.volume_up_outlined,
+                  label: _tr(context, 'Notices'),
+                  onTap: () => _showComingSoon('Notices'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.menu_book_outlined,
+                  label: _tr(context, 'Question Bank'),
+                  onTap: () => _showComingSoon('Question Bank'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.calendar_month_outlined,
+                  label: _tr(context, 'Calendar'),
+                  onTap: () => _showComingSoon('Academic Calendar'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.contacts_outlined,
+                  label: _tr(context, 'Directory'),
+                  onTap: _openDirectory,
+                ),
+                _StudentActionTile(
+                  icon: Icons.groups_outlined,
+                  label: _tr(context, 'Clubs'),
+                  onTap: () => _showComingSoon('Clubs'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        onDestinationSelected: _selectTab,
+        destinations: [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: _tr(context, 'Home'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.schedule_outlined),
+            selectedIcon: Icon(Icons.schedule),
+            label: _tr(context, 'Routine'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.description_outlined),
+            selectedIcon: Icon(Icons.description),
+            label: _tr(context, 'Results'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.campaign_outlined),
+            selectedIcon: Icon(Icons.campaign),
+            label: _tr(context, 'Notices'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: _tr(context, 'More'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StudentActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _StudentActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: theme.dividerColor),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 25, color: AppColors.primary),
+              const SizedBox(height: 8),
+              Text(
+                _tr(context, label),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MoreMenuTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  const _MoreMenuTile({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Icon(icon, color: AppColors.primary),
+      title: Text(title),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Teacher dashboard with direct access to teaching and attendance tools.
+class _TeacherDashboard extends StatefulWidget {
+  final AppUser user;
+  final VoidCallback onLogout;
+  final VoidCallback onTheme;
+
+  const _TeacherDashboard({
+    required this.user,
+    required this.onLogout,
+    required this.onTheme,
+  });
+
+  @override
+  State<_TeacherDashboard> createState() => _TeacherDashboardState();
+}
+
+class _TeacherDashboardState extends State<_TeacherDashboard> {
+  int _selectedTab = 0;
+
+  void _message(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_tr(context, '$feature is not connected yet.'))),
+    );
+  }
+
+  void _openAttendance() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const AttendanceScreen(userRole: 'teacher'),
+      ),
+    );
+  }
+
+  void _openDirectory() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const DirectoryScreen()),
+    );
+  }
+
+  void _more() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.account_circle_outlined),
+              title: Text(_tr(context, 'My Profile')),
+              subtitle: Text(widget.user.email),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ProfileScreen(user: widget.user),
+                ));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.contacts_outlined),
+              title: Text(_tr(context, 'Directory')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openDirectory();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.dark_mode_outlined),
+              title: Text(_tr(context, 'Change theme')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                widget.onTheme();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: Text(_tr(context, 'Log out')),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                widget.onLogout();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _selectTab(int index) {
+    setState(() => _selectedTab = index);
+    if (index == 1) {
+      setState(() => _selectedTab = 0);
+      _openAttendance();
+    } else if (index == 2) {
+      setState(() => _selectedTab = 0);
+      _message('My classes');
+    } else if (index == 3) {
+      setState(() => _selectedTab = 0);
+      _openDirectory();
+    } else if (index == 4) {
+      setState(() => _selectedTab = 0);
+      _more();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 4,
+        leading: Builder(
+          builder: (context) => IconButton(
+            tooltip: _tr(context, 'Open menu'),
+            icon: const Icon(Icons.menu),
+            onPressed: () => Scaffold.of(context).openDrawer(),
+          ),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.user.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              _tr(context, 'Teacher · Campus Barta'),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: AppColors.white.withOpacity(.75),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: _tr(context, 'Notifications'),
+            onPressed: () => _message('Notifications'),
+            icon: const Icon(Icons.notifications_none_rounded),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      drawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: AppColors.charcoal,
+                padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const CircleAvatar(
+                      radius: 28,
+                      backgroundColor: AppColors.primary,
+                      child: Icon(
+                        Icons.school_outlined,
+                        color: AppColors.charcoal,
+                        size: 30,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      widget.user.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: AppColors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      widget.user.email,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.white.withOpacity(.72),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.home_outlined),
+                title: Text(_tr(context, 'Home')),
+                onTap: () => Navigator.pop(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: Text(_tr(context, 'Attendance')),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openAttendance();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.contacts_outlined),
+                title: Text(_tr(context, 'Directory')),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openDirectory();
+                },
+              ),
+              const Spacer(),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.dark_mode_outlined),
+                title: Text(_tr(context, 'Change theme')),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onTheme();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: Text(_tr(context, 'Log out')),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onLogout();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+          children: [
+            Text(
+              _tr(context, 'Your teaching space'),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              _tr(context, 'Manage classes and keep track of your students.'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: AppColors.gray,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withOpacity(.18),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.calendar_today_outlined,
+                        color: AppColors.charcoal,
+                      ),
+                    ),
+                    const SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Today's classes",
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Your assigned class schedule will appear here when published.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppColors.gray,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _TeacherSummaryCard(
+                    icon: Icons.groups_outlined,
+                    title: _tr(context, 'My classes'),
+                    subtitle: _tr(context, 'Assigned courses'),
+                    onTap: () => _message('My classes'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _TeacherSummaryCard(
+                    icon: Icons.fact_check_outlined,
+                    title: _tr(context, 'Attendance'),
+                    subtitle: _tr(context, 'Take attendance'),
+                    onTap: _openAttendance,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Quick access',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: 4,
+              crossAxisSpacing: 9,
+              mainAxisSpacing: 10,
+              childAspectRatio: .82,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _StudentActionTile(
+                  icon: Icons.fact_check_outlined,
+                  label: _tr(context, 'Attendance'),
+                  onTap: _openAttendance,
+                ),
+                _StudentActionTile(
+                  icon: Icons.edit_note_outlined,
+                  label: _tr(context, 'Enter Marks'),
+                  onTap: () => _message('Enter marks'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.groups_outlined,
+                  label: _tr(context, 'My Classes'),
+                  onTap: () => _message('My classes'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.contacts_outlined,
+                  label: _tr(context, 'Directory'),
+                  onTap: _openDirectory,
+                ),
+                _StudentActionTile(
+                  icon: Icons.campaign_outlined,
+                  label: _tr(context, 'Notices'),
+                  onTap: () => _message('Notices'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.calendar_month_outlined,
+                  label: _tr(context, 'Calendar'),
+                  onTap: () => _message('Academic calendar'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.notifications_none_outlined,
+                  label: _tr(context, 'Updates'),
+                  onTap: () => _message('Notifications'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.settings_outlined,
+                  label: _tr(context, 'Settings'),
+                  onTap: widget.onTheme,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        onDestinationSelected: _selectTab,
+        destinations: [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: _tr(context, 'Home'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.fact_check_outlined),
+            selectedIcon: Icon(Icons.fact_check),
+            label: _tr(context, 'Attendance'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.class_outlined),
+            selectedIcon: Icon(Icons.class_rounded),
+            label: _tr(context, 'Classes'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.contacts_outlined),
+            selectedIcon: Icon(Icons.contacts),
+            label: _tr(context, 'Directory'),
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: _tr(context, 'More'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TeacherSummaryCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _TeacherSummaryCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: AppColors.primary, size: 25),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.gray,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+

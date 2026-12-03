@@ -1,0 +1,83 @@
+// Student endpoints. Mounted at /api/me for role = student.
+// The student id ALWAYS comes from the verified JWT; there is no :studentId parameter anywhere.
+const router = require('express').Router();
+const { pool, withTx } = require('../db');
+const { ApiError } = require('../errors');
+const { loadStudentView } = require('../studentView');
+const { attendanceResult } = require('../calc');
+const S = require('../sheets');
+const { renderMarksheet } = require('../pdf');
+
+function semesterParam(v) {
+  if (!/^[1-8]$/.test(v)) throw new ApiError(400, 'semester must be 1 to 8');
+  return Number(v);
+}
+
+
+// View-only attendance for the authenticated student.
+// The student ID is always taken from the verified JWT, never from query/body input.
+router.get('/attendance', async (req, res) => {
+  const { rows } = await pool.query(
+    `select c.id as course_id, c.code, c.title, c.semester_no,
+            count(ar.id)::int as held,
+            (count(ar.id) filter (where ar.present))::int as present
+       from enrollments e
+       join users u on u.id = e.student_id
+       join courses c on c.id = e.course_id
+       left join result_sheets s on s.course_id = c.id and s.batch = u.batch
+       left join attendance_records ar
+         on ar.sheet_id = s.id and ar.student_id = u.id
+      where e.student_id = $1
+      group by c.id, c.code, c.title, c.semester_no
+      order by c.semester_no, c.code`,
+    [req.user.id]
+  );
+
+  const { attendanceScale } = await S.loadScales(pool);
+  const attendance = rows.map((course) => {
+    const result = attendanceResult(course.present, course.held, attendanceScale);
+    return {
+      ...course,
+      absent: course.held - course.present,
+      attendance_percent: result.percent,
+      attendance_marks: result.marks
+    };
+  });
+
+  res.json({ attendance });
+});
+
+router.get('/results', async (req, res) => {
+  res.json(await loadStudentView(pool, req.user.id));
+});
+
+router.get('/results/:semester', async (req, res) => {
+  const n = semesterParam(req.params.semester);
+  const view = await loadStudentView(pool, req.user.id);
+  const semester = view.semesters.find((s) => s.semester_no === n);
+  if (!semester) throw new ApiError(404, 'No published results for this semester');
+  res.json({ semester });
+});
+
+router.get('/marksheet/:semester', async (req, res) => {
+  const n = semesterParam(req.params.semester);
+  const view = await loadStudentView(pool, req.user.id);
+  const semester = view.semesters.find((s) => s.semester_no === n);
+  if (!semester) throw new ApiError(404, 'No published results for this semester');
+  if (!semester.complete) throw new ApiError(409, 'Marksheet is available once every course of the semester is published');
+  const student = (await pool.query(
+    'select name, login_id, batch from users where id = $1', [req.user.id])).rows[0];
+  const serial = await withTx(async (c) => {
+    await c.query(
+      `insert into marksheets (student_id, semester_no, serial)
+       values ($1, $2, 'CB-' || to_char(now(), 'YYYY') || '-' || lpad(nextval('marksheet_serial_seq')::text, 6, '0'))
+       on conflict (student_id, semester_no) do nothing`, [req.user.id, n]);
+    return (await c.query('select serial from marksheets where student_id=$1 and semester_no=$2', [req.user.id, n])).rows[0].serial;
+  });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="marksheet-${student.login_id}-sem${n}.pdf"`);
+  res.setHeader('Cache-Control', 'no-store');
+  renderMarksheet(res, { student, semester, serial });
+});
+
+module.exports = router;

@@ -1,0 +1,150 @@
+﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+class AppLocalizations {
+  final Locale locale;
+  const AppLocalizations(this.locale);
+
+  bool get isBangla => locale.languageCode == 'bn';
+
+  /// Translates screen text while keeping English as the fallback.
+  String translate(String value) {
+    if (!isBangla) return value;
+    const translations = <String, String>{
+      'Home': 'হোম',
+      'Dashboard': 'ড্যাশবোর্ড',
+      'Admin Dashboard': 'অ্যাডমিন ড্যাশবোর্ড',
+      'Student Home': 'শিক্ষার্থী হোম',
+      'Teacher Home': 'শিক্ষক হোম',
+      'Welcome': 'স্বাগতম',
+      'Quick access': 'দ্রুত প্রবেশ',
+      'My Profile': 'আমার প্রোফাইল',
+      'Profile': 'প্রোফাইল',
+      'Settings': 'সেটিংস',
+      'Change theme': 'থিম পরিবর্তন',
+      'Light / dark mode': 'লাইট / ডার্ক মোড',
+      'Notifications': 'নোটিফিকেশন',
+      'Log out': 'লগআউট',
+      'Logout': 'লগআউট',
+      'Manage Users': 'ব্যবহারকারী পরিচালনা',
+      'Users': 'ব্যবহারকারী',
+      'Roles': 'ভূমিকা',
+      'Courses': 'কোর্সসমূহ',
+      'Assignments': 'অ্যাসাইনমেন্ট',
+      'Routine': 'রুটিন',
+      'Calendar': 'ক্যালেন্ডার',
+      'Results': 'ফলাফল',
+      'Notices': 'নোটিশ',
+      'Moderation': 'মডারেশন',
+      'Directory': 'ডিরেক্টরি',
+      'Class Routine': 'ক্লাস রুটিন',
+      'Attendance': 'উপস্থিতি',
+      'My Classes': 'আমার ক্লাস',
+      'My Results': 'আমার ফলাফল',
+      'Enter Marks': 'নম্বর প্রদান',
+      'Updates': 'আপডেট',
+      'More': 'আরও',
+      'Classes': 'ক্লাসসমূহ',
+      'Your teaching space': 'আপনার পাঠদানের স্থান',
+      'Manage classes and keep track of your students.': 'ক্লাস পরিচালনা করুন এবং শিক্ষার্থীদের অগ্রগতি দেখুন।',
+      "Today's classes": 'আজকের ক্লাস',
+      'Your assigned class schedule will appear here when published.': 'প্রকাশিত হলে আপনার নির্ধারিত ক্লাসের সময়সূচি এখানে দেখা যাবে।',
+      'Assigned courses': 'নির্ধারিত কোর্স',
+      'Take attendance': 'উপস্থিতি নিন',
+      'Open menu': 'মেনু খুলুন',
+      'Account Management': 'অ্যাকাউন্ট ব্যবস্থাপনা',
+      'Course Management': 'কোর্স ব্যবস্থাপনা',
+      'Teacher Assignment': 'শিক্ষক নিয়োগ',
+      'Result Management': 'ফলাফল ব্যবস্থাপনা',
+      'Academic Calendar': 'একাডেমিক ক্যালেন্ডার',
+      'Language Settings': 'ভাষা সেটিংস',
+      'Change language': 'ভাষা পরিবর্তন করুন',
+      'Choose language': 'ভাষা নির্বাচন করুন',
+      'Unable to connect to Campus Barta.': 'Campus Barta-তে সংযোগ করা যাচ্ছে না।',
+      'Retry': 'আবার চেষ্টা করুন',
+      'Welcome back': 'আবারও স্বাগতম',
+      'Email address': 'ইমেইল ঠিকানা',
+      'Password': 'পাসওয়ার্ড',
+      'Login': 'লগইন',
+      'Forgot password?': 'পাসওয়ার্ড ভুলে গেছেন?',
+      'Campus Barta': 'ক্যাম্পাস বার্তা',
+      'Save': 'সংরক্ষণ করুন',
+      'Cancel': 'বাতিল',
+      'Search': 'অনুসন্ধান',
+      'Name': 'নাম',
+      'Email': 'ইমেইল',
+      'Department': 'বিভাগ',
+      'Semester': 'সেমিস্টার',
+      'Batch': 'ব্যাচ',
+      'Student ID': 'শিক্ষার্থী আইডি',
+      'Teacher ID': 'শিক্ষক আইডি',
+      'No data found': 'কোনো তথ্য পাওয়া যায়নি',
+      'Loading...': 'লোড হচ্ছে...',
+      'Something went wrong. Please try again.': 'সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      'GPA history': 'জিপিএ ইতিহাস',
+      'No published results yet.': 'এখনো কোনো প্রকাশিত ফলাফল নেই।',
+      'Results appear here after the Controller of Examination publishes them.': 'পরীক্ষা নিয়ন্ত্রক ফলাফল প্রকাশ করার পর এখানে দেখা যাবে।',
+      'Download marksheet (PDF)': 'মার্কশিট ডাউনলোড (PDF)',
+      'The marksheet is available once every course of this semester is published.': 'এই সেমিস্টারের সব কোর্সের ফলাফল প্রকাশিত হলে মার্কশিট পাওয়া যাবে।',
+      'Credits earned': 'অর্জিত ক্রেডিট',
+      'Your CGPA is below 2.20, the minimum for good standing. Please talk to your adviser.': 'আপনার CGPA ২.২০-এর কম, যা সন্তোষজনক অবস্থানের ন্যূনতম সীমা। অনুগ্রহ করে আপনার উপদেষ্টার সঙ্গে কথা বলুন।',
+      'Search teacher by name': 'শিক্ষকের নাম দিয়ে খুঁজুন',
+      'All': 'সব',
+      'No teachers found': 'কোনো শিক্ষক পাওয়া যায়নি',
+    };
+    return translations[value] ?? value;
+  }
+
+  static AppLocalizations of(BuildContext context) =>
+      Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+
+  String get chooseLanguage => isBangla ? 'ভাষা নির্বাচন করুন' : 'Choose language';
+  String get changeLanguage => isBangla ? 'ভাষা পরিবর্তন করুন' : 'Change language';
+  String get language => isBangla ? 'ভাষা' : 'Language';
+  String get settings => isBangla ? 'সেটিংস' : 'Settings';
+  String get profile => isBangla ? 'প্রোফাইল' : 'Profile';
+  String get home => isBangla ? 'হোম' : 'Home';
+  String get users => isBangla ? 'ব্যবহারকারী' : 'Users';
+  String get results => isBangla ? 'ফলাফল' : 'Results';
+  String get logout => isBangla ? 'লগআউট' : 'Logout';
+  String get retry => isBangla ? 'আবার চেষ্টা করুন' : 'Retry';
+  String get unableToConnect => isBangla ? 'Campus Barta-তে সংযোগ করা যাচ্ছে না।' : 'Unable to connect to Campus Barta.';
+  String get welcomeBack => isBangla ? 'আবারও স্বাগতম' : 'Welcome back';
+  String get signInSubtitle => isBangla ? 'আপনার বিশ্ববিদ্যালয় অ্যাকাউন্ট দিয়ে প্রবেশ করুন' : 'Sign in with your university account';
+  String get emailAddress => isBangla ? 'ইমেইল ঠিকানা' : 'Email address';
+  String get password => isBangla ? 'পাসওয়ার্ড' : 'Password';
+  String get forgotPassword => isBangla ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot password?';
+  String get login => isBangla ? 'লগইন' : 'Login';
+  String get enterEmailPassword => isBangla ? 'ইমেইল ও পাসওয়ার্ড লিখুন।' : 'Enter your email and password.';
+  String get enterRegisteredEmail => isBangla ? 'প্রথমে আপনার নিবন্ধিত ইমেইল লিখুন।' : 'Enter your registered email first.';
+  String get connecting => isBangla ? 'Campus Barta-তে সংযোগ করা হচ্ছে...' : 'Connecting to Campus Barta...';
+  String get wakingServer => isBangla ? 'সার্ভার চালু হচ্ছে। অনুগ্রহ করে অপেক্ষা করুন...' : 'Waking up server. Please wait...';
+  String get recoverySent => isBangla ? 'এই ইমেইলের জন্য অ্যাকাউন্ট থাকলে পাসওয়ার্ড পুনরুদ্ধারের লিংক পাঠানো হয়েছে। ইনবক্স ও স্প্যাম ফোল্ডার দেখুন।' : 'If an account exists for this email, a password recovery link has been sent. Check your inbox and spam folder.';
+  String get showPassword => isBangla ? 'পাসওয়ার্ড দেখান' : 'Show password';
+  String get hidePassword => isBangla ? 'পাসওয়ার্ড লুকান' : 'Hide password';
+  String get changeTheme => isBangla ? 'থিম পরিবর্তন' : 'Change theme';
+  String get secureAccount => isBangla ? 'আপনার অ্যাকাউন্ট সুরক্ষিত করুন' : 'Secure your account';
+  String get changeTemporaryPassword => isBangla ? 'অস্থায়ী পাসওয়ার্ড পরিবর্তন করুন' : 'Change your temporary password';
+  String get newPassword => isBangla ? 'নতুন পাসওয়ার্ড' : 'New password';
+  String get confirmNewPassword => isBangla ? 'নতুন পাসওয়ার্ড নিশ্চিত করুন' : 'Confirm new password';
+  String get passwordMinLength => isBangla ? 'কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড ব্যবহার করুন।' : 'Use at least 8 characters.';
+  String get changePasswordContinue => isBangla ? 'পাসওয়ার্ড পরিবর্তন করে এগিয়ে যান' : 'Change password and continue';
+  String get passwordTooShort => isBangla ? 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' : 'Password must contain at least 8 characters.';
+  String get passwordsMismatch => isBangla ? 'পাসওয়ার্ড দুটি মেলেনি।' : 'The passwords do not match.';
+  String get passwordUpdateUnconfirmed => isBangla ? 'পাসওয়ার্ড পরিবর্তন নিশ্চিত করা যায়নি। আবার চেষ্টা করুন।' : 'Password update is not confirmed. Please try again.';
+
+}
+
+class AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+  const AppLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => const ['en', 'bn'].contains(locale.languageCode);
+
+  @override
+  Future<AppLocalizations> load(Locale locale) =>
+      SynchronousFuture<AppLocalizations>(AppLocalizations(locale));
+
+  @override
+  bool shouldReload(AppLocalizationsDelegate old) => false;
+}
