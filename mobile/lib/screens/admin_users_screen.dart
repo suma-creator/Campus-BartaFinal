@@ -19,7 +19,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   final _loginId = TextEditingController();
   final _name = TextEditingController();
   final _email = TextEditingController();
-  final _batch = TextEditingController(text: '2022-23');
+  final _batch = TextEditingController();
   final _semester = TextEditingController(text: '5');
   final _designation = TextEditingController();
 
@@ -605,7 +605,7 @@ Campus Barta প্রশাসন
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'এই প্রজেক্টে শুধু ICT Department ও 2022-23 Batch-এর Student/ICT Teacher account তৈরি করা যাবে। Student প্রথম login-এ temporary password পরিবর্তন করবে।',
+                          'শুধু Admin account তৈরি করতে পারবেন। Student ও Teacher প্রথম login-এ temporary password পরিবর্তন করবেন।',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.gray,
                           ),
@@ -691,8 +691,7 @@ Campus Barta প্রশাসন
                               if (_isStudent) ...[
                                 _field(
                                   _batch,
-                                  'Batch / Session (fixed for this project)',
-                                  readOnly: true,
+                                  'Batch / Session',
                                 ),
                                 _field(
                                   _semester,
