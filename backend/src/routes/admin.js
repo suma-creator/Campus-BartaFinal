@@ -222,7 +222,7 @@ router.post('/courses', async (req, res) => {
 router.post('/courses/:id/update', async (req, res) => {
   if (!COURSE_UUID.test(req.params.id)) throw new ApiError(400, 'Invalid course ID');
   const course = validateCourse(req.body || {});
-  const dept = await pool.query("select id from departments where id=$1 and code='ICT'", [course.department_id]);
+  const dept = await pool.query("select id from departments where id=$1", [course.department_id]);
   if (!dept.rows[0]) throw new ApiError(400, 'Department not found');
   const updated = await withTx(async (c) => {
     const previous = await c.query('select * from courses where id=$1 for update', [req.params.id]);
@@ -251,6 +251,47 @@ router.post('/courses/:id/deactivate', async (req, res) => {
     return rows[0];
   });
   res.json({ ok: true, course: changed });
+});
+
+// Account lifecycle controls. Disabled accounts are rejected by requireAuth on every API request.
+router.post('/users/:id/status', async (req, res) => {
+  const userId = req.params.id;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const status = req.body?.status;
+  if (!uuid.test(userId)) throw new ApiError(400, 'Invalid user ID');
+  if (!['active', 'disabled'].includes(status)) {
+    throw new ApiError(400, 'status must be active or disabled');
+  }
+
+  const updated = await withTx(async (client) => {
+    const previous = await client.query(
+      "select id, login_id, name, role, status from users where id=$1 for update",
+      [userId]
+    );
+    const account = previous.rows[0];
+    if (!account || !['student', 'teacher'].includes(account.role)) {
+      throw new ApiError(404, 'Student or teacher account not found');
+    }
+    if (account.status === status) {
+      return { ...account, unchanged: true };
+    }
+    const result = await client.query(
+      'update users set status=$2, token_version=token_version+1 where id=$1 returning id, login_id, name, role, status',
+      [userId, status]
+    );
+    await audit(
+      client,
+      req.user.id,
+      `account.${account.role}.${status === 'disabled' ? 'disable' : 'enable'}`,
+      'user',
+      userId,
+      account,
+      result.rows[0]
+    );
+    return result.rows[0];
+  });
+
+  res.json({ ok: true, user: updated });
 });
 
 // Admin-assisted password reset. The temporary password is returned once and never stored in plaintext.
