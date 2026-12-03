@@ -171,6 +171,77 @@ router.get(
   }
 );
 
+// Return the minimal profile for an invited account after Supabase verifies its invite link.
+router.get(
+  '/invitation',
+  (req, res, next) => requireAuth(req, res, next, { allowInvited: true, allowPasswordChange: true }),
+  async (req, res) => {
+    if (req.user.status !== 'invited') {
+      throw new ApiError(409, 'This account does not have a pending invitation');
+    }
+    const { rows } = await pool.query(
+      `SELECT id, login_id, email, name, role, status,
+              department_id, batch, section, current_semester
+         FROM public.users WHERE id=$1`,
+      [req.user.id]
+    );
+    const user = rows[0];
+    res.json({ user: { ...user, must_change_password: true } });
+  }
+);
+
+// Complete invitation only after the invited user chooses their own password.
+router.post(
+  '/complete-invitation',
+  (req, res, next) => requireAuth(req, res, next, { allowInvited: true, allowPasswordChange: true }),
+  async (req, res) => {
+    if (req.user.status !== 'invited') {
+      throw new ApiError(409, 'This account does not have a pending invitation');
+    }
+    const newPassword = typeof req.body?.new_password === 'string' ? req.body.new_password : '';
+    if (newPassword.length < 8) {
+      throw new ApiError(400, 'Password must contain at least 8 characters');
+    }
+    const { url, anonKey } = getSupabaseConfig();
+    const token = req.headers.authorization?.split(' ')[1];
+    let response;
+    try {
+      response = await fetch(`${url}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ password: newPassword })
+      });
+    } catch (error) {
+      console.error('Invitation password update failed:', error.message);
+      throw new ApiError(503, 'Authentication service unavailable');
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status >= 500) throw new ApiError(503, 'Authentication service unavailable');
+      throw new ApiError(400, data.msg || data.message || 'Could not set account password');
+    }
+    const updated = await pool.query(
+      `UPDATE public.users
+          SET status='active', must_change_password=false
+        WHERE id=$1 AND status='invited'
+        RETURNING id`,
+      [req.user.id]
+    );
+    if (!updated.rows[0]) throw new ApiError(409, 'Invitation has already been completed');
+    const profile = await pool.query(
+      `SELECT id, login_id, email, name, role, status, department_id,
+              batch, section, current_semester, must_change_password
+         FROM public.users WHERE id=$1`,
+      [req.user.id]
+    );
+    res.json({ ok: true, user: profile.rows[0] });
+  }
+);
+
 // Change the temporary password.
 router.post(
   '/change-password',
