@@ -316,9 +316,49 @@ class AuthService {
     try {
       return await _fetchProfile(session.accessToken);
     } on AuthServiceException catch (e) {
-      if (e.statusCode == 401 ||
-          e.statusCode == 403 ||
-          e.statusCode == 404) {
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        // A verified Supabase invitation session is valid, but the account
+        // remains "invited" until the user chooses a password.
+        try {
+          final response = await http.get(
+            Uri.parse('$baseUrl/auth/invitation'),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${session.accessToken}',
+            },
+          ).timeout(const Duration(seconds: 60));
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body);
+            if (data is Map && data['user'] is Map) {
+              return AppUser.fromJson(
+                Map<String, dynamic>.from(data['user'] as Map),
+              );
+            }
+            throw AuthServiceException(
+              'Invalid invitation profile response from server.',
+            );
+          }
+
+          if (response.statusCode >= 500) {
+            throw AuthServiceException(
+              'Cannot reach Campus Barta server. Please try again.',
+              statusCode: response.statusCode,
+            );
+          }
+        } on AuthServiceException {
+          rethrow;
+        } catch (_) {
+          throw AuthServiceException(
+            'Could not verify your invitation session. Please try again.',
+          );
+        }
+
+        await logout();
+        return null;
+      }
+
+      if (e.statusCode == 404) {
         await logout();
         return null;
       }
