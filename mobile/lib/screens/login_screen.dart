@@ -90,12 +90,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _forgotPassword() async {
-    final email = _identifier.text.trim();
+    final identifier = _identifier.text.trim();
 
-    if (email.isEmpty || !email.contains('@')) {
+    if (identifier.isEmpty) {
       setState(() {
         _error =
-            AppLocalizations.of(context).enterRegisteredEmail;
+            'Enter your registered Login ID or university email.';
       });
       return;
     }
@@ -107,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await AuthService.sendPasswordResetEmail(email);
+      await AuthService.sendPasswordResetEmail(identifier);
 
       if (!mounted) return;
 
@@ -259,9 +259,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     TextInputAction.next,
                                 autocorrect: false,
                                 decoration: const InputDecoration(
-                                  labelText: 'Student ID / Email',
+                                  labelText: 'University ID / Email',
                                   hintText:
-                                      'Enter Student ID or Email',
+                                      'Enter your University ID or Email',
                                   prefixIcon: Icon(
                                     Icons.person_outline,
                                   ),
