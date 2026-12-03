@@ -37,6 +37,20 @@ Rotate any key that was ever pasted in chat, committed, or shown on screen.
 Score out of 100 = total / 3 (249 gives 83.00). Grade and grade point come from the UGC scale on that score.
 GPA/CGPA = sum(GP x credit) / sum(credit); F courses are excluded from credits and GPA (curriculum rule).
 
+## Account invitations
+
+Administrators create Student and Teacher accounts with a real, reachable email address.
+The backend sends a Supabase Auth invitation using the server-only service key. New application
+accounts remain `invited` and cannot use the API until the recipient opens the invitation in
+Campus Barta and chooses a password. Completing that step activates the account. Public
+self-registration remains disabled.
+
+Set `SUPABASE_INVITE_REDIRECT_URL=campusbarta://auth/callback` in the backend environment.
+Add the same callback URL under Supabase Dashboard → Authentication → URL Configuration →
+Redirect URLs. The local Supabase config includes this callback for local development.
+Supabase Auth email delivery and the Invite User email template must be configured in the
+Supabase project. Do not expose the service-role key in the Flutter app.
+
 ## API
 
 Teacher / examiner (`/api/sheets`, role teacher, and assigned to the sheet):
