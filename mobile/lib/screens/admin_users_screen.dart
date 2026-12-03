@@ -30,7 +30,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   String? _error;
   String? _success;
 
-  Map<String, String>? _createdCredentials;
+  Map<String, String>? _createdInvitation;
 
   List<Map<String, dynamic>> _departments = [];
   List<Map<String, dynamic>> _courses = [];
@@ -214,7 +214,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       _saving = true;
       _error = null;
       _success = null;
-      _createdCredentials = null;
+      _createdInvitation = null;
     });
 
     try {
@@ -249,26 +249,20 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       final loginId = user['login_id']?.toString() ??
           _loginId.text.trim();
 
-      final temporaryPassword =
-          user['temporary_password']?.toString() ?? '';
-
-      if (temporaryPassword.isEmpty) {
+      if (user['invitation_sent'] != true ||
+          user['status']?.toString() != 'invited') {
         throw ApiException(
-          'Account তৈরি হয়েছে, কিন্তু Backend temporary password ফেরত দেয়নি। '
-          'আবার account তৈরি করবেন না। Backend response পরীক্ষা করুন।',
+          'Account response did not confirm an invitation. '
+          'Do not create the account again; verify the Admin API response.',
         );
       }
 
       if (!mounted) return;
-
       setState(() {
-        _createdCredentials = {
+        _createdInvitation = {
           'login_id': loginId,
-          'password': temporaryPassword,
-          'name': user['name']?.toString() ??
-              _name.text.trim(),
-          'email': user['email']?.toString() ??
-              _email.text.trim(),
+          'name': user['name']?.toString() ?? _name.text.trim(),
+          'email': user['email']?.toString() ?? _email.text.trim(),
           'role': _isStudent ? 'Student' : 'Teacher',
         };
       });
@@ -317,132 +311,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
-  String _credentialsMessage(Map<String, String> credentials) {
-    return '''
-আসসালামু আলাইকুম / নমস্কার,
-
-আপনার Campus Barta account সফলভাবে তৈরি করা হয়েছে।
-
-নাম: ${credentials['name']}
-পদবি: ${credentials['role']}
-
-Login ID: ${credentials['login_id']}
-Temporary Password: ${credentials['password']}
-
-প্রথমবার Login করার পর অবশ্যই আপনার Password পরিবর্তন করবেন।
-
-ধন্যবাদান্তে,
-Campus Barta প্রশাসন
-''';
-  }
-
-  Future<void> _copyCredentials() async {
-    final credentials = _createdCredentials;
-    if (credentials == null) return;
-
-    await Clipboard.setData(
-      ClipboardData(
-        text: _credentialsMessage(credentials),
-      ),
-    );
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Login credentials copied successfully.'),
-      ),
-    );
-  }
-
-  Future<void> _shareViaWhatsApp() async {
-    final credentials = _createdCredentials;
-    if (credentials == null) return;
-
-    final message = _credentialsMessage(credentials);
-
-    final uri = Uri.parse(
-      'https://wa.me/?text=${Uri.encodeComponent(message)}',
-    );
-
-    try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-
-      if (!launched && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('WhatsApp open করা যায়নি।'),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('WhatsApp open করতে সমস্যা হয়েছে: $e'),
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _shareViaEmail() async {
-    final credentials = _createdCredentials;
-    if (credentials == null) return;
-
-    final email = credentials['email'] ?? '';
-
-    if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ইমেইল ঠিকানা পাওয়া যায়নি।'),
-        ),
-      );
-      return;
-    }
-
-    final message = _credentialsMessage(credentials);
-
-    final uri = Uri(
-      scheme: 'mailto',
-      path: email,
-      queryParameters: {
-        'subject': 'Your Campus Barta Account Credentials',
-        'body': message,
-      },
-    );
-
-    try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-
-      if (!launched && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('ইমেইল অ্যাপ খোলা যায়নি।'),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('ইমেইল অ্যাপ খুলতে সমস্যা হয়েছে: $e'),
-          ),
-        );
-      }
-    }
-  }
-
-  Widget _credentialsCard(ThemeData theme) {
-    final credentials = _createdCredentials;
-    if (credentials == null) return const SizedBox.shrink();
-
+  Widget _invitationCard(ThemeData theme) {
+    final invitation = _createdInvitation;
+    if (invitation == null) return const SizedBox.shrink();
     return Card(
       color: AppColors.primary.withOpacity(.10),
       child: Padding(
@@ -450,87 +321,23 @@ Campus Barta প্রশাসন
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.verified, color: Colors.green),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Account Credentials',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            Row(children: [
+              const Icon(Icons.mark_email_read_outlined, color: Colors.green),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Invitation sent',
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+            ]),
             const SizedBox(height: 12),
-            Text('Name: ${credentials['name']}'),
-            Text('Role: ${credentials['role']}'),
-            Text('Email: ${credentials['email']}'),
+            Text('Name: ${invitation['name']}'),
+            Text('Role: ${invitation['role']}'),
+            Text('Email: ${invitation['email']}'),
+            const SizedBox(height: 8),
+            const Text('Login ID', style: TextStyle(fontWeight: FontWeight.w700)),
+            SelectableText(invitation['login_id']!),
             const SizedBox(height: 10),
             const Text(
-              'Login ID',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            SelectableText(
-              credentials['login_id']!,
-              style: const TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Temporary Password',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            SelectableText(
-              credentials['password']!,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'এই password শুধু এইবার দেখানো হচ্ছে। নিরাপদে সংরক্ষণ করুন। '
-              'প্রথম Login-এর পর User-কে password পরিবর্তন করতে হবে।',
-              style: TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 16),
-
-            // Copy Credentials
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _copyCredentials,
-                icon: const Icon(Icons.copy),
-                label: const Text('Copy Credentials'),
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // WhatsApp Share
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _shareViaWhatsApp,
-                icon: const Icon(Icons.chat),
-                label: const Text('Share via WhatsApp'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF25D366),
-                  foregroundColor: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Email Share
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _shareViaEmail,
-                icon: const Icon(Icons.email_outlined),
-                label: const Text('Share via Email'),
-              ),
+              'অ্যাকাউন্টটি Invited অবস্থায় আছে। ব্যবহারকারী email-এর invitation link খুলে password সেট করলে account active হবে।',
+              style: TextStyle(fontSize: 13),
             ),
           ],
         ),
@@ -605,7 +412,7 @@ Campus Barta প্রশাসন
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'শুধু Admin account তৈরি করতে পারবেন। Student ও Teacher প্রথম login-এ temporary password পরিবর্তন করবেন।',
+                          'শুধু Admin account তৈরি করতে পারবেন। Student ও Teacher email invitation থেকে নিজের password সেট করবেন।',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.gray,
                           ),
@@ -878,7 +685,7 @@ Campus Barta প্রশাসন
                           ),
                         ),
                         const SizedBox(height: 12),
-                        _credentialsCard(theme),
+                        _invitationCard(theme),
                       ],
                     ),
                   ),
