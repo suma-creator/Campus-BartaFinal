@@ -295,19 +295,46 @@ class AuthService {
     await _supabase.auth.signOut();
   }
 
-  // Send a Supabase password recovery email to the account owner.
+  // Request password recovery using a Login ID or registered email.
   static Future<void> sendPasswordResetEmail(
-    String email,
+    String identifier,
   ) async {
     try {
-      await _supabase.auth.resetPasswordForEmail(
-        email.trim(),
-      );
-    } on AuthException catch (e) {
-      throw AuthServiceException(e.message);
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/auth/forgot-password'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'identifier': identifier.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+
+      dynamic data;
+      try {
+        data = jsonDecode(response.body);
+      } catch (_) {
+        data = null;
+      }
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300) {
+        final message = data is Map
+            ? (data['error'] ?? data['message'])?.toString()
+            : null;
+        throw AuthServiceException(
+          message ?? 'Could not request password recovery.',
+          statusCode: response.statusCode,
+        );
+      }
+    } on AuthServiceException {
+      rethrow;
     } catch (_) {
       throw AuthServiceException(
-        'Could not send the recovery email. '
+        'Could not send the recovery request. '
         'Check your connection and try again.',
       );
     }
