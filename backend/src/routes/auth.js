@@ -272,4 +272,62 @@ router.post(
   }
 );
 
+
+/**
+ * Request password recovery using either a university Login ID or email.
+ * Always return the same public response so account existence is not disclosed.
+ */
+router.post('/forgot-password', async (req, res) => {
+  const identifier =
+    typeof req.body?.identifier === 'string'
+      ? req.body.identifier.trim()
+      : '';
+
+  if (!identifier || identifier.length > 254) {
+    throw new ApiError(400, 'Login ID or Email is required');
+  }
+
+  const { rows } = await pool.query(
+    `SELECT email
+       FROM public.users
+      WHERE lower(trim(login_id)) = lower(trim($1))
+         OR lower(trim(email)) = lower(trim($1))
+      ORDER BY CASE
+        WHEN lower(trim(login_id)) = lower(trim($1)) THEN 0
+        ELSE 1
+      END
+      LIMIT 1`,
+    [identifier]
+  );
+
+  // Do not reveal whether an account exists or is active.
+  if (rows[0]) {
+    const { url, anonKey } = getSupabaseConfig();
+    let response;
+    try {
+      response = await fetch(`${url}/auth/v1/recover`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ email: rows[0].email })
+      });
+    } catch (error) {
+      console.error('Password recovery connection failed:', error.message);
+      throw new ApiError(503, 'Authentication service unavailable');
+    }
+
+    if (!response.ok && response.status >= 500) {
+      throw new ApiError(503, 'Authentication service unavailable');
+    }
+    // A non-5xx response is intentionally not exposed to the caller.
+  }
+
+  res.json({
+    ok: true,
+    message: 'If the account is registered, a password recovery email will be sent.'
+  });
+});
+
 module.exports = router;
