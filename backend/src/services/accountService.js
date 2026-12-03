@@ -1,9 +1,7 @@
 
-const { randomBytes } = require('node:crypto');
 const { pool, withTx } = require('../db');
 const { audit } = require('../audit');
 const { ApiError } = require('../errors');
-const { buildAuthEmail } = require('../utils/authEmail');
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -34,9 +32,7 @@ function validateCommon(body) {
     50
   );
 
-  const email =
-    optionalString(body.email, 'email', 254)?.toLowerCase() ||
-    null;
+  const email = requiredString(body.email, 'email', 254).toLowerCase();
 
   const name = requiredString(
     body.name,
@@ -50,10 +46,7 @@ function validateCommon(body) {
     36
   );
 
-  if (
-    email &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-  ) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new ApiError(
       400,
       'A valid email address is required'
@@ -75,93 +68,47 @@ function validateCommon(body) {
   };
 }
 
-async function createSupabaseUser({
-  email,
-  password,
-  name
-}) {
-  const supabaseUrl =
-    process.env.SUPABASE_URL?.replace(/\/+$/, '');
-
-  const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
-
+async function inviteSupabaseUser({ email, name, loginId, role }) {
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey) {
-    throw new ApiError(
-      500,
-      'Supabase Admin API is not configured'
-    );
+    throw new ApiError(500, 'Supabase Admin API is not configured');
   }
 
+  const redirectTo = process.env.SUPABASE_INVITE_REDIRECT_URL ||
+    'campusbarta://auth/callback';
   let response;
-
   try {
-    response = await fetch(
-      `${supabaseUrl}/auth/v1/admin/users`,
-      {
-        method: 'POST',
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          email,
-          password,
-          email_confirm: true,
-          user_metadata: { name }
-        })
-      }
-    );
+    const endpoint = new URL('/auth/v1/invite', supabaseUrl);
+    endpoint.searchParams.set('redirect_to', redirectTo);
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        email,
+        data: { name, login_id: loginId, app_role: role }
+      })
+    });
   } catch (error) {
-    console.error(
-      'Supabase account creation connection failed:',
-      error.message
-    );
-
-    throw new ApiError(
-      503,
-      'Authentication service unavailable'
-    );
+    console.error('Supabase invitation request failed:', error.message);
+    throw new ApiError(503, 'Authentication service unavailable');
   }
 
   const data = await response.json().catch(() => ({}));
-
   if (!response.ok) {
-    const message =
-      data.msg ||
-      data.message ||
-      data.error_description ||
-      data.error;
-
-    if (
-      response.status === 422 ||
-      response.status === 409
-    ) {
-      throw new ApiError(
-        409,
-        message || 'This email is already registered'
-      );
+    if (response.status === 409 || response.status === 422) {
+      throw new ApiError(409, 'This email is already registered or invited');
     }
-
-    console.error(
-      'Supabase Auth user creation failed:',
-      response.status
-    );
-
-    throw new ApiError(
-      502,
-      'Could not create the authentication account'
-    );
+    console.error('Supabase invitation failed:', response.status);
+    throw new ApiError(502, 'Could not send the account invitation email');
   }
-
   if (!data.id) {
-    throw new ApiError(
-      502,
-      'Supabase did not return an account ID'
-    );
+    throw new ApiError(502, 'Supabase did not return an invited account ID');
   }
-
   return data;
 }
 
@@ -207,30 +154,18 @@ async function createAccount(body, role, actorId) {
 
   const common = validateCommon(body);
 
-  // Supabase Auth requires an email identifier.
-  // Generate a private alias if no university email is provided.
-  common.email = buildAuthEmail(
-    common.login_id,
-    common.email
-  );
-
-  // Generate exactly one temporary password.
-  const temporaryPassword =
-    randomBytes(18).toString('base64url');
-
-  // Pilot scope: ICT Department only.
+  // Accept any department that exists in the university database.
+  // Department scoping is enforced by the selected department ID and
+  // the account-creation permissions, not by a hard-coded pilot code.
   const department = await pool.query(
     `SELECT id
        FROM departments
-      WHERE id = $1 AND code = $2`,
-    [common.department_id, 'ICT']
+      WHERE id = $1`,
+    [common.department_id]
   );
 
   if (!department.rows[0]) {
-    throw new ApiError(
-      400,
-      'এই পর্যায়ে শুধু ICT Department-এর account তৈরি করা যাবে'
-    );
+    throw new ApiError(400, 'The selected department does not exist');
   }
 
   let extra = {};
@@ -241,13 +176,6 @@ async function createAccount(body, role, actorId) {
       'batch',
       30
     );
-
-    if (batch !== '2022-23') {
-      throw new ApiError(
-        400,
-        'এই পর্যায়ে শুধু 2022-23 Batch-এর Student account তৈরি করা যাবে'
-      );
-    }
 
     const section = optionalString(
       body.section,
@@ -309,12 +237,12 @@ async function createAccount(body, role, actorId) {
     );
   }
 
-  // Create Supabase Auth account using the same temporary password
-  // that will be returned to the administrator.
-  const authUser = await createSupabaseUser({
+  // Send an invitation; the recipient chooses their own password.
+  const authUser = await inviteSupabaseUser({
     email: common.email,
-    password: temporaryPassword,
-    name: common.name
+    name: common.name,
+    loginId: common.login_id,
+    role
   });
 
   try {
@@ -325,7 +253,7 @@ async function createAccount(body, role, actorId) {
            department_id, batch, section, current_semester,
            must_change_password)
          VALUES
-          ($1, $2, $3, $4, $5, 'active',
+          ($1, $2, $3, $4, $5, 'invited',
            $6, $7, $8, $9, $10)`,
         [
           authUser.id,
@@ -409,11 +337,11 @@ async function createAccount(body, role, actorId) {
   return {
     id: authUser.id,
     login_id: common.login_id,
-    temporary_password: temporaryPassword,
     email: common.email,
     name: common.name,
     role,
-    status: 'active',
+    status: 'invited',
+    invitation_sent: true,
     department_id: common.department_id,
     ...(role === 'student'
       ? {

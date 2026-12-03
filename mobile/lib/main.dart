@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -23,6 +24,9 @@ Future<void> main() async {
   await Supabase.initialize(
     url: supabaseUrl,
     publishableKey: supabaseAnonKey,
+    authOptions: const FlutterAuthClientOptions(
+      authFlowType: AuthFlowType.implicit,
+    ),
   );
 
   await themeController.load();
@@ -38,8 +42,38 @@ Future<void> main() async {
   runApp(const CampusBartaApp());
 }
 
-class CampusBartaApp extends StatelessWidget {
+class CampusBartaApp extends StatefulWidget {
   const CampusBartaApp({super.key});
+
+  @override
+  State<CampusBartaApp> createState() => _CampusBartaAppState();
+}
+
+class _CampusBartaAppState extends State<CampusBartaApp> {
+  StreamSubscription<AuthState>? _authSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    // Supabase Flutter processes invitation deep links and emits signedIn.
+    // Rebuild the app so the restored invited profile opens password setup.
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (state) {
+        if (!mounted) return;
+        if (state.event == AuthChangeEvent.signedIn ||
+            state.event == AuthChangeEvent.initialSession ||
+            state.event == AuthChangeEvent.passwordRecovery) {
+          setState(() {});
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
