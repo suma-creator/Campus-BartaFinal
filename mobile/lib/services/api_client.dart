@@ -31,6 +31,13 @@ class ApiClient {
     return _send('POST', path, body: body);
   }
 
+  static Future<dynamic> put(
+    String path, {
+    Map<String, dynamic>? body,
+  }) {
+    return _send('PUT', path, body: body);
+  }
+
   static Future<Uint8List> getBytes(String path) async {
     final response = await _request('GET', path);
 
@@ -80,13 +87,12 @@ class ApiClient {
     final uri = Uri.parse('$baseUrl$path');
 
     try {
-      final request = method == 'GET'
-          ? http.get(uri, headers: headers)
-          : http.post(
-              uri,
-              headers: headers,
-              body: jsonEncode(body ?? {}),
-            );
+      final encodedBody = jsonEncode(body ?? {});
+      final request = switch (method) {
+        'GET' => http.get(uri, headers: headers),
+        'PUT' => http.put(uri, headers: headers, body: encodedBody),
+        _ => http.post(uri, headers: headers, body: encodedBody),
+      };
 
       return await request.timeout(
         const Duration(seconds: 60),
