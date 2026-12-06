@@ -70,7 +70,7 @@ function validateCommon(body) {
 }
 
 async function createSupabaseUser({ email, name, loginId, role, temporaryPassword }) {
-  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\\/+$/, '');
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey) {
     throw new ApiError(500, 'Supabase Admin API is not configured');
