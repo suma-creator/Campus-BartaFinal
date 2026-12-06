@@ -12,6 +12,7 @@ import 'admin_users_screen.dart';
 import 'admin_courses_screen.dart';
 import 'admin_assignments_screen.dart';
 import 'attendance_screen.dart';
+import 'teacher_sessional_screen.dart';
 import 'profile_screen.dart';
 import 'language_selection_screen.dart';
 
@@ -634,6 +635,12 @@ class _StudentDashboardState extends State<_StudentDashboard> {
     );
   }
 
+  void _openSessionalMarks() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
+    );
+  }
+
   void _openDirectory() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const DirectoryScreen()),
@@ -838,6 +845,14 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 onTap: () {
                   Navigator.pop(context);
                   _openAttendance();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_note_outlined),
+                title: const Text('Sessional Marks'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openSessionalMarks();
                 },
               ),
               ListTile(
@@ -1233,7 +1248,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
       _openAttendance();
     } else if (index == 2) {
       setState(() => _selectedTab = 0);
-      _message('My classes');
+      _openSessionalMarks();
     } else if (index == 3) {
       setState(() => _selectedTab = 0);
       _openDirectory();
@@ -1467,8 +1482,8 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 ),
                 _StudentActionTile(
                   icon: Icons.edit_note_outlined,
-                  label: _tr(context, 'Enter Marks'),
-                  onTap: () => _message('Enter marks'),
+                  label: _tr(context, 'Sessional Marks'),
+                  onTap: _openSessionalMarks,
                 ),
                 _StudentActionTile(
                   icon: Icons.groups_outlined,
