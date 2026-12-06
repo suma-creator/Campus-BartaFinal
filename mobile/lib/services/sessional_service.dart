@@ -76,6 +76,7 @@ class SessionalSheetDetail {
   final double componentMax;
   final bool locked;
   final List<SessionalStudentMark> students;
+  String get componentLabel => SessionalService.labelFor(componentKey);
 
   const SessionalSheetDetail({
     required this.id,
