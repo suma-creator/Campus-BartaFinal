@@ -217,10 +217,12 @@ router.get('/sessional/mine', async (req, res) => {
 router.get('/sessional/:id', async (req, res) => {
   const sheet = await S.getSheet(pool, req.params.id);
   if (sheet.course_type !== 'sessional') throw new ApiError(400, 'This is not a sessional result sheet');
+  const componentKey = req.query.component_key;
+  if (!componentKey) throw new ApiError(400, 'component_key is required');
   const assignment = await pool.query(
     `select component_key, submitted_at from course_component_assignments
-      where course_id=$1 and batch=$2 and teacher_id=$3`,
-    [sheet.course_id, sheet.batch, req.user.id]
+      where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4`,
+    [sheet.course_id, sheet.batch, req.user.id, componentKey]
   );
   if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
   const key = assignment.rows[0].component_key;
@@ -274,10 +276,12 @@ router.put('/sessional/:id/marks', async (req, res) => {
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not editable');
     }
+    const componentKey = req.body?.component_key;
+    if (!componentKey) throw new ApiError(400, 'component_key is required');
     const assigned = await c.query(
       `select id, component_key, submitted_at from course_component_assignments
-        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
-      [sheet.course_id, sheet.batch, req.user.id]
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4 for update`,
+      [sheet.course_id, sheet.batch, req.user.id, componentKey]
     );
     const assignment = assigned.rows[0];
     if (!assignment) throw new ApiError(403, 'You are not assigned to this sessional course');
@@ -326,10 +330,12 @@ router.post('/sessional/:id/submit', async (req, res) => {
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not accepting submissions');
     }
+    const componentKey = req.body?.component_key;
+    if (!componentKey) throw new ApiError(400, 'component_key is required');
     const assignment = await c.query(
       `select id, component_key, submitted_at from course_component_assignments
-        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
-      [sheet.course_id, sheet.batch, req.user.id]
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4 for update`,
+      [sheet.course_id, sheet.batch, req.user.id, componentKey]
     );
     if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
     const a = assignment.rows[0];
@@ -395,12 +401,13 @@ function receiveExcel(req, res, next) {
   });
 }
 
-async function getExcelAssignment(sheet, userId) {
+async function getExcelAssignment(sheet, userId, componentKey) {
   if (sheet.course_type === 'sessional') {
+    if (!componentKey || !Object.prototype.hasOwnProperty.call(SESSONAL_COMPONENT_MAX, componentKey)) throw new ApiError(400, 'A valid component_key is required for sessional Excel');
     const { rows } = await pool.query(
       `select component_key, submitted_at from course_component_assignments
-        where course_id=$1 and batch=$2 and teacher_id=$3`,
-      [sheet.course_id, sheet.batch, userId]
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4`,
+      [sheet.course_id, sheet.batch, userId, componentKey]
     );
     if (!rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
     if (rows[0].submitted_at || sheet.status !== 'draft') throw new ApiError(409, LOCKED_MSG);
@@ -421,7 +428,7 @@ function excelFilename(sheet, assignment) {
 // Download the exact template for the logged-in teacher's current assignment.
 router.get('/:id/excel-template', async (req, res) => {
   const sheet = await S.getSheet(pool, req.params.id);
-  const assignment = await getExcelAssignment(sheet, req.user.id);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key);
   const roster = await S.loadRoster(pool, sheet);
   if (!roster.length) throw new ApiError(400, 'No students are enrolled in this course and batch');
   const { workbook } = await createTemplate({ sheet, roster, assignment });
@@ -440,7 +447,7 @@ router.post('/:id/excel-preview', receiveExcel, async (req, res) => {
   const roster = await S.loadRoster(pool, sheet);
   const parsed = await parseWorkbook(req.file.buffer, { sheet, roster, assignment });
   const target = sheet.course_type === 'sessional'
-    ? `/sheets/sessional/${sheet.id}/marks`
+    ? `/sheets/sessional/${sheet.id}/marks?component_key=${encodeURIComponent(assignment.component_key)}`
     : assignment.role === 'course_teacher'
       ? `/sheets/${sheet.id}/marks`
       : `/sheets/${sheet.id}/exam-marks`;
