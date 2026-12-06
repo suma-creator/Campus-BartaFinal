@@ -1,10 +1,11 @@
 const { ApiError } = require('./errors');
-const { computeResult } = require('./calc');
+const { computeResult, computeSessionalResult, attendanceResult } = require('./calc');
 const { audit } = require('./audit');
 const S = require('./sheets');
 
 /** Calculates every student's result for a sheet (nothing is written). */
 async function computeSheetResults(c, sheet) {
+  if (sheet.course_type === 'sessional') return computeSessionalSheetResults(c, sheet);
   const scales = await S.loadScales(c);
   const roster = await S.loadRoster(c, sheet);
   const att = await S.attendanceCounts(c, sheet.id);
@@ -21,6 +22,36 @@ async function computeSheetResults(c, sheet) {
     } catch (e) {
       if (!(e instanceof RangeError)) throw e;
       issues.push({ student_id: s.id, login_id: s.login_id, problem: e.message });
+    }
+  }
+  if (!roster.length) issues.push({ problem: 'No enrolled students' });
+  return { results, issues };
+}
+
+async function computeSessionalSheetResults(c, sheet) {
+  const scales = await S.loadScales(c);
+  const roster = await S.loadRoster(c, sheet);
+  const { rows } = await c.query(
+    'select student_id, component_key, mark from sessional_marks where sheet_id=$1',
+    [sheet.id]
+  );
+  const attendance = await S.attendanceCounts(c, sheet.id);
+  const byStudent = new Map();
+  for (const row of rows) {
+    if (!byStudent.has(row.student_id)) byStudent.set(row.student_id, {});
+    byStudent.get(row.student_id)[row.component_key] = row.mark;
+  }
+  const results = [], issues = [];
+  for (const student of roster) {
+    try {
+      const components = { ...(byStudent.get(student.id) || {}) };
+      const att = attendance.get(student.id) || { held: 0, present: 0 };
+      if (att.held === 0) throw new RangeError('No attendance records');
+      components.attendance = attendanceResult(att.present, att.held, scales.attendanceScale).marks;
+      results.push({ student, ...computeSessionalResult(components, scales) });
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      issues.push({ student_id: student.id, login_id: student.login_id, problem: error.message });
     }
   }
   if (!roster.length) issues.push({ problem: 'No enrolled students' });
