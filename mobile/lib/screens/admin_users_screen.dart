@@ -264,6 +264,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         _createdCredentials = {
           'login_id': loginId,
           'name': user['name']?.toString() ?? _name.text.trim(),
+          'email': user['email']?.toString() ?? _email.text.trim(),
           'role': _isStudent ? 'Student' : 'Teacher',
           'temporary_password': temporaryPassword,
         };
@@ -325,6 +326,28 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         'Campus Barta';
   }
 
+  Future<void> _openEmail() async {
+    final credentials = _createdCredentials;
+    if (credentials == null) return;
+
+    final recipient = credentials['email'] ?? '';
+    final uri = Uri(
+      scheme: 'mailto',
+      path: recipient,
+      query: 'subject=${Uri.encodeQueryComponent('Campus Barta Account Details')}'
+          '&body=${Uri.encodeQueryComponent(_accountMessage(credentials))}',
+    );
+
+    final opened = await launchUrl(uri);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Email app খুলতে পারেনি। Copy message দিয়ে manually পাঠান।'),
+        ),
+      );
+    }
+  }
+
   Future<void> _openWhatsApp() async {
     final credentials = _createdCredentials;
     if (credentials == null) return;
@@ -377,6 +400,15 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
+                onPressed: _openEmail,
+                icon: const Icon(Icons.email_outlined),
+                label: const Text('Send account details via Email'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
                 onPressed: _openWhatsApp,
                 icon: const Icon(Icons.chat),
                 label: const Text('Send account details via WhatsApp'),
@@ -473,7 +505,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'শুধু Admin account তৈরি করতে পারবেন। Create করার পর Login ID ও temporary password WhatsApp-এ পাঠাতে পারবেন।',
+                          'শুধু Admin account তৈরি করতে পারবেন। Create করার পর Login ID ও temporary password Email বা WhatsApp-এ manually পাঠাতে পারবেন।',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.gray,
                           ),
