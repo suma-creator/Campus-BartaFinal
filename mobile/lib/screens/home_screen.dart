@@ -645,11 +645,6 @@ class _StudentDashboardState extends State<_StudentDashboard> {
     );
   }
 
-  void _openSessionalMarks() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
-    );
-  }
 
   void _openDirectory() {
     Navigator.of(context).push(
@@ -855,14 +850,6 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 onTap: () {
                   Navigator.pop(context);
                   _openAttendance();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.edit_note_outlined),
-                title: const Text('Sessional Marks'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openSessionalMarks();
                 },
               ),
               ListTile(
