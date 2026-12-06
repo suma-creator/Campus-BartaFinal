@@ -403,7 +403,7 @@ function receiveExcel(req, res, next) {
 
 async function getExcelAssignment(sheet, userId, componentKey) {
   if (sheet.course_type === 'sessional') {
-    if (!componentKey || !Object.prototype.hasOwnProperty.call(SESSONAL_MAX, componentKey)) throw new ApiError(400, 'A valid component_key is required for sessional Excel');
+    if (!componentKey || !Object.prototype.hasOwnProperty.call(SESSIONAL_MAX, componentKey)) throw new ApiError(400, 'A valid component_key is required for sessional Excel');
     const { rows } = await pool.query(
       `select component_key, submitted_at from course_component_assignments
         where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4`,
