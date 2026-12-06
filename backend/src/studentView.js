@@ -36,11 +36,14 @@ async function loadStudentView(q, studentId) {
       complete: list.length === (enrolled.get(no) || 0),
       courses: list.map((r) => ({
         code: r.code, title: r.title, credit: r.credit,
-        marks: {
-          ct_best3: r.ct_best3,
-          attendance: { held: r.attendance_held, present: r.attendance_present, percent: r.attendance_percent, marks: r.attendance_marks },
-          part_a: r.part_a, part_b: r.part_b
-        },
+        course_type: r.course_type || 'theory',
+        marks: r.course_type === 'sessional'
+          ? { components: r.sessional_components || {} }
+          : {
+              ct_best3: r.ct_best3,
+              attendance: { held: r.attendance_held, present: r.attendance_present, percent: r.attendance_percent, marks: r.attendance_marks },
+              part_a: r.part_a, part_b: r.part_b
+            },
         total_300: r.total_300, score_100: r.score_100, grade: r.grade, grade_point: r.grade_point
       })),
       gpa: sem.gpa, credits_earned: sem.creditsEarned,
