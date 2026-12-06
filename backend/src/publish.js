@@ -39,7 +39,21 @@ async function publishSheet(c, sheet, adminId) {
     .rows.map((r) => [r.student_id, r.total_300]));
   const changes = [];
   for (const r of results) {
-    await c.query(
+    if (sheet.course_type === 'sessional') {
+      await c.query(
+        `insert into results (sheet_id, student_id, course_id, attendance_held, attendance_present,
+           attendance_percent, attendance_marks, ct_best3, part_a, part_b, total_300, score_100,
+           grade, grade_point, published_at, course_type, sessional_components)
+         values ($1,$2,$3,0,0,0,$4,0,0,0,$5,$6,$7,$8,now(),'sessional',$9::jsonb)
+         on conflict (sheet_id, student_id) do update set
+           attendance_marks=excluded.attendance_marks, total_300=excluded.total_300,
+           score_100=excluded.score_100, grade=excluded.grade, grade_point=excluded.grade_point,
+           course_type='sessional', sessional_components=excluded.sessional_components, published_at=now()`,
+        [sheet.id, r.student.id, sheet.course_id, r.components.attendance, r.total, r.score,
+          r.grade, r.gradePoint, JSON.stringify(r.components)]
+      );
+    } else {
+      await c.query(
       `insert into results (sheet_id, student_id, course_id, attendance_held, attendance_present, attendance_percent,
          attendance_marks, ct_best3, part_a, part_b, total_300, score_100, grade, grade_point, published_at)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
@@ -51,6 +65,7 @@ async function publishSheet(c, sheet, adminId) {
          grade_point=excluded.grade_point, published_at=now()`,
       [sheet.id, r.student.id, sheet.course_id, r.attendanceHeld, r.attendancePresent, r.attendancePercent,
         r.attendanceMarks, r.ctBest3, r.partA, r.partB, r.total, r.score, r.grade, r.gradePoint]);
+    }
     const old = before.get(r.student.id);
     if (old !== undefined && old !== r.total) changes.push({ student_id: r.student.id, total_300_from: old, total_300_to: r.total });
   }
