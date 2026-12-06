@@ -179,4 +179,152 @@ router.post('/:id/submit', async (req, res) => {
   res.json({ ok: true });
 });
 
+
+const SESSIONAL_MAX = Object.freeze({
+  assignment: 30, lab_report: 30, lab_test: 30, presentation: 30,
+  attendance: 30, lab_quiz: 30, lab_final: 120, viva: 30
+});
+
+// Each Sessional teacher sees and edits only the component assigned by Admin.
+router.get('/sessional/mine', async (req, res) => {
+  const { rows } = await pool.query(
+    `select s.id, s.batch, s.status, c.code, c.title, c.credit,
+            a.component_key, a.submitted_at
+       from course_component_assignments a
+       join result_sheets s on s.course_id=a.course_id and s.batch=a.batch
+       join courses c on c.id=s.course_id
+      where a.teacher_id=$1 and c.course_type='sessional'
+      order by c.code, s.batch, a.component_key`,
+    [req.user.id]
+  );
+  res.json({ assignments: rows });
+});
+
+router.get('/sessional/:id', async (req, res) => {
+  const sheet = await S.getSheet(pool, req.params.id);
+  if (sheet.course_type !== 'sessional') throw new ApiError(400, 'This is not a sessional result sheet');
+  const assignment = await pool.query(
+    `select component_key, submitted_at from course_component_assignments
+      where course_id=$1 and batch=$2 and teacher_id=$3`,
+    [sheet.course_id, sheet.batch, req.user.id]
+  );
+  if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
+  const key = assignment.rows[0].component_key;
+  const { rows: marks } = await pool.query(
+    'select student_id, mark from sessional_marks where sheet_id=$1 and component_key=$2',
+    [sheet.id, key]
+  );
+  const saved = new Map(marks.map((m) => [m.student_id, m.mark]));
+  const roster = await S.loadRoster(pool, sheet);
+  res.json({
+    sheet: { id: sheet.id, batch: sheet.batch, status: sheet.status,
+      course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit },
+      component_key: key, component_max: SESSIONAL_MAX[key],
+      locked: Boolean(assignment.rows[0].submitted_at) || sheet.status !== 'draft' },
+    students: roster.map((student) => ({
+      ...student, mark: saved.has(student.id) ? saved.get(student.id) : null
+    }))
+  });
+});
+
+router.put('/sessional/:id/marks', async (req, res) => {
+  const entries = req.body?.entries;
+  if (!Array.isArray(entries) || entries.length === 0 || entries.length > 500) {
+    throw new ApiError(400, 'entries must contain 1 to 500 student marks');
+  }
+  const seen = new Set();
+  for (const entry of entries) {
+    if (!entry || typeof entry.student_id !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(entry.student_id) ||
+        seen.has(entry.student_id)) {
+      throw new ApiError(400, 'Each entry needs a unique valid student_id');
+    }
+    seen.add(entry.student_id);
+    const mark = entry.mark;
+    if (mark === null || mark === undefined || mark === '' ||
+        !Number.isFinite(Number(mark)) || Number(mark) < 0 ||
+        Number(mark) > 120 || Math.round(Number(mark) * 100) !== Number(mark) * 100) {
+      throw new ApiError(400, 'Each mark must be a valid non-negative number with at most 2 decimals');
+    }
+  }
+
+  const updated = await withTx(async (c) => {
+    const sheet = await S.getSheet(c, req.params.id, { lock: true });
+    if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
+      throw new ApiError(409, 'This sessional sheet is not editable');
+    }
+    const assigned = await c.query(
+      `select id, component_key, submitted_at from course_component_assignments
+        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
+      [sheet.course_id, sheet.batch, req.user.id]
+    );
+    const assignment = assigned.rows[0];
+    if (!assignment) throw new ApiError(403, 'You are not assigned to this sessional course');
+    if (assignment.submitted_at) throw new ApiError(409, LOCKED_MSG);
+    const max = SESSIONAL_MAX[assignment.component_key];
+    for (const entry of entries) {
+      if (Number(entry.mark) > max) {
+        throw new ApiError(400, `${assignment.component_key} mark cannot exceed ${max}`);
+      }
+    }
+    const ids = new Set((await S.loadRoster(c, sheet)).map((student) => student.id));
+    for (const entry of entries) {
+      if (!ids.has(entry.student_id)) throw new ApiError(400, 'A student is not enrolled in this course and batch');
+      await c.query(
+        'insert into marks (sheet_id, student_id) values ($1,$2) on conflict (sheet_id,student_id) do nothing',
+        [sheet.id, entry.student_id]
+      );
+      const previous = await c.query(
+        'select mark from sessional_marks where sheet_id=$1 and student_id=$2 and component_key=$3',
+        [sheet.id, entry.student_id, assignment.component_key]
+      );
+      const before = previous.rows[0]?.mark ?? null;
+      if (before === Number(entry.mark)) continue;
+      await c.query(
+        `insert into sessional_marks (sheet_id, student_id, component_key, mark, recorded_by)
+         values ($1,$2,$3,$4,$5)
+         on conflict (sheet_id,student_id,component_key)
+         do update set mark=excluded.mark, recorded_by=excluded.recorded_by, updated_at=now()`,
+        [sheet.id, entry.student_id, assignment.component_key, Number(entry.mark), req.user.id]
+      );
+      await audit(c, req.user.id, 'sessional.mark.update', 'sessional_marks',
+        `${sheet.id}:${entry.student_id}:${assignment.component_key}`,
+        { mark: before }, { mark: Number(entry.mark) });
+    }
+    return { component_key: assignment.component_key, updated_students: entries.length };
+  });
+  res.json({ ok: true, ...updated });
+});
+
+router.post('/sessional/:id/submit', async (req, res) => {
+  await withTx(async (c) => {
+    const sheet = await S.getSheet(c, req.params.id, { lock: true });
+    if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
+      throw new ApiError(409, 'This sessional sheet is not accepting submissions');
+    }
+    const assignment = await c.query(
+      `select id, component_key, submitted_at from course_component_assignments
+        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
+      [sheet.course_id, sheet.batch, req.user.id]
+    );
+    if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
+    const a = assignment.rows[0];
+    if (a.submitted_at) throw new ApiError(409, 'This component has already been submitted');
+    const roster = await S.loadRoster(c, sheet);
+    if (!roster.length) throw new ApiError(400, 'No enrolled students');
+    const { rows } = await c.query(
+      'select student_id from sessional_marks where sheet_id=$1 and component_key=$2',
+      [sheet.id, a.component_key]
+    );
+    const present = new Set(rows.map((r) => r.student_id));
+    const missing = roster.filter((student) => !present.has(student.id))
+      .map((student) => ({ login_id: student.login_id, problem: `${a.component_key} mark missing` }));
+    if (missing.length) throw new ApiError(422, 'Cannot submit: component marks are incomplete', missing.slice(0, 50));
+    await c.query('update course_component_assignments set submitted_at=now() where id=$1', [a.id]);
+    await audit(c, req.user.id, 'sessional.component.submit', 'course_component_assignment',
+      a.id, null, { sheet_id: sheet.id, component_key: a.component_key, students: roster.length });
+  });
+  res.json({ ok: true });
+});
+
 module.exports = router;
