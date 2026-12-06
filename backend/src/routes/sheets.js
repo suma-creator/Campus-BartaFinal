@@ -16,11 +16,12 @@ async function assertAttendanceAssignment(q, sheet, userId) {
     return;
   }
   const { rows } = await q.query(
-    `select id from course_component_assignments
+    `select id, submitted_at from course_component_assignments
       where course_id=$1 and batch=$2 and teacher_id=$3 and component_key='attendance'`,
     [sheet.course_id, sheet.batch, userId]
   );
   if (!rows[0]) throw new ApiError(403, 'You are not assigned to this course attendance component');
+  return rows[0];
 }
 
 router.get('/mine', async (req, res) => {
@@ -132,8 +133,8 @@ router.post('/:id/attendance', async (req, res) => {
   const { classDate, classNo, records } = parseAttendance(req.body);
   await withTx(async (c) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
-    await assertAttendanceAssignment(c, sheet, req.user.id);
-    if (sheet.teacher_status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    const attendanceAssignment = await assertAttendanceAssignment(c, sheet, req.user.id);
+    if (sheet.teacher_status !== 'draft' || attendanceAssignment?.submitted_at) throw new ApiError(409, LOCKED_MSG);
     const roster = await S.loadRoster(c, sheet);
     const ids = new Set(roster.map((r) => r.id));
     if (records.length !== ids.size || records.some((r) => !ids.has(r.student_id))) {
