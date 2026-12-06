@@ -37,11 +37,12 @@ class _AdminSessionalAssignmentsScreenState extends State<AdminSessionalAssignme
     } catch(e){_error=e.toString();} finally{if(mounted)setState(()=>_loading=false);}
   }
   void _loadExistingSelection(){
-    final course=_courses.where((c)=>c['id'].toString()==_courseId).firstOrNull;
+    final courseMatches=_courses.where((c)=>c['id'].toString()==_courseId).toList();
+    final course=courseMatches.isEmpty?null:courseMatches.first;
     if(course==null || _batch.text.trim().isEmpty){for(final k in components.keys){_selected[k]=null;}return;}
     for(final k in components.keys){
-      final match=_existing.where((a)=>a['course_id'].toString()==_courseId && a['batch'].toString()==_batch.text.trim() && a['component_key']==k).firstOrNull;
-      _selected[k]=match?['teacher_id']?.toString();
+      final matches=_existing.where((a)=>a['course_id'].toString()==_courseId && a['batch'].toString()==_batch.text.trim() && a['component_key']==k).toList();
+      _selected[k]=matches.isEmpty?null:matches.first['teacher_id']?.toString();
     }
   }
   Future<void> _save() async {
