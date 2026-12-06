@@ -15,7 +15,12 @@ class TeacherSessionalScreen extends StatefulWidget {
 class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
   List<SessionalAssignment> _assignments = [];
   SessionalSheetDetail? _detail;
-  String? _selectedId;
+  String? _selectedAssignmentKey;
+
+  SessionalAssignment? get _selectedAssignment => _assignments.cast<SessionalAssignment?>().firstWhere(
+        (a) => a != null && '${a.id}:${a.componentKey}' == _selectedAssignmentKey,
+        orElse: () => null,
+      );
   bool _loading = true;
   bool _downloading = false;
   bool _uploading = false;
@@ -35,10 +40,11 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
     });
     try {
       _assignments = await SessionalService.loadAssignments();
-      if (!_assignments.any((a) => a.id == _selectedId)) {
-        _selectedId = _assignments.isEmpty ? null : _assignments.first.id;
+      if (!_assignments.any((a) => '${a.id}:${a.componentKey}' == _selectedAssignmentKey)) {
+        final first = _assignments.isEmpty ? null : _assignments.first;
+        _selectedAssignmentKey = first == null ? null : '${first.id}:${first.componentKey}';
       }
-      if (_selectedId != null) {
+      if (_selectedAssignment != null) {
         await _loadSheet(showLoader: false);
       } else {
         _detail = null;
@@ -51,8 +57,8 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
   }
 
   Future<void> _loadSheet({bool showLoader = true}) async {
-    final id = _selectedId;
-    if (id == null) return;
+    final assignment = _selectedAssignment;
+    if (assignment == null) return;
     if (showLoader) {
       setState(() {
         _loading = true;
@@ -60,7 +66,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
       });
     }
     try {
-      final detail = await SessionalService.loadSheet(id);
+      final detail = await SessionalService.loadSheet(assignment.id, assignment.componentKey);
       if (mounted) setState(() => _detail = detail);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -76,7 +82,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
     }
     setState(() => _downloading = true);
     try {
-      await ExcelMarksService.downloadTemplate(detail.id);
+      await ExcelMarksService.downloadTemplate(detail.id, componentKey: detail.componentKey);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -110,6 +116,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
         sheetId: detail.id,
         bytes: bytes,
         filename: file.name,
+        componentKey: detail.componentKey,
       );
       if (!mounted) return;
       final entries = preview['entries'] as List? ?? const [];
@@ -217,7 +224,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
     if (ok != true) return;
     setState(() => _saving = true);
     try {
-      await SessionalService.submit(detail.id);
+      await SessionalService.submit(detail.id, detail.componentKey);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Component submitted and locked.')),
@@ -259,7 +266,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
                         padding: const EdgeInsets.all(16),
                         children: [
                           DropdownButtonFormField<String>(
-                            value: _selectedId,
+                            value: _selectedAssignmentKey,
                             isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Assigned course and component',
@@ -268,7 +275,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
                             items: _assignments
                                 .map(
                                   (assignment) => DropdownMenuItem(
-                                    value: assignment.id,
+                                    value: '${assignment.id}:${assignment.componentKey}',
                                     child: Text(
                                       '${assignment.code} • ${assignment.componentLabel} (${assignment.batch})',
                                       overflow: TextOverflow.ellipsis,
@@ -279,7 +286,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
                             onChanged: (value) {
                               if (value == null) return;
                               setState(() {
-                                _selectedId = value;
+                                _selectedAssignmentKey = value;
                                 _detail = null;
                               });
                               _loadSheet();
