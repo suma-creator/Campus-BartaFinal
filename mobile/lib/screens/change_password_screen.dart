@@ -32,7 +32,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     }
     setState(() { _saving = true; _error = null; });
     try {
-      final user = await AuthService.changePassword(password);
+      final user = widget.user.status == 'invited'
+          ? await AuthService.completeInvitation(password)
+          : await AuthService.changePassword(password);
       if (!mounted) return;
       if (user.mustChangePassword) {
         setState(() => _error = AppLocalizations.of(context).passwordUpdateUnconfirmed);

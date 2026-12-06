@@ -11,6 +11,7 @@ class AppUser {
   final String name;
   final String email;
   final String role;
+  final String? status;
   final String? loginId;
   final String? departmentId;
   final String? batch;
@@ -23,6 +24,7 @@ class AppUser {
     required this.name,
     required this.email,
     required this.role,
+    this.status,
     this.loginId,
     this.departmentId,
     this.batch,
@@ -37,6 +39,7 @@ class AppUser {
       name: json['name']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
       role: json['role']?.toString() ?? 'student',
+      status: json['status']?.toString(),
       loginId: json['loginId']?.toString() ??
           json['login_id']?.toString(),
       departmentId: json['departmentId']?.toString() ??
@@ -60,6 +63,7 @@ class AppUser {
         'name': name,
         'email': email,
         'role': role,
+        'status': status,
         'loginId': loginId,
         'departmentId': departmentId,
         'batch': batch,
@@ -145,7 +149,22 @@ class AuthService {
         );
       }
 
-      return await _fetchProfile(session.accessToken);
+      try {
+        return await _fetchProfile(session.accessToken);
+      } on AuthServiceException catch (profileError) {
+        if (profileError.statusCode != 401 && profileError.statusCode != 403) rethrow;
+        final response = await http.get(
+          Uri.parse('$baseUrl/auth/invitation'),
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': 'Bearer ${session.accessToken}',
+          },
+        ).timeout(const Duration(seconds: 60));
+        if (response.statusCode != 200) rethrow;
+        final data = jsonDecode(response.body);
+        if (data is! Map || data['user'] is! Map) rethrow;
+        return AppUser.fromJson(Map<String, dynamic>.from(data['user'] as Map));
+      }
     } on AuthException catch (e) {
       throw AuthServiceException(e.message);
     } on AuthServiceException {
@@ -262,6 +281,30 @@ class AuthService {
     return _fetchProfile(token);
   }
 
+  // Set a password from a verified invitation link and activate the account.
+  static Future<AppUser> completeInvitation(String newPassword) async {
+    final token = await AuthService.token();
+    if (token == null) {
+      throw AuthServiceException('Your invitation session has expired. Open the email link again.');
+    }
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/complete-invitation'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'new_password': newPassword}),
+    ).timeout(const Duration(seconds: 60));
+    dynamic data;
+    try { data = jsonDecode(response.body); } catch (_) { data = null; }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = data is Map ? (data['error'] ?? data['message'])?.toString() : null;
+      throw AuthServiceException(message ?? 'Could not complete the invitation.', statusCode: response.statusCode);
+    }
+    return _fetchProfile(token);
+  }
+
   // Restore the existing Supabase session after an app restart.
   static Future<AppUser?> savedUser() async {
     final session = _supabase.auth.currentSession;
@@ -273,9 +316,49 @@ class AuthService {
     try {
       return await _fetchProfile(session.accessToken);
     } on AuthServiceException catch (e) {
-      if (e.statusCode == 401 ||
-          e.statusCode == 403 ||
-          e.statusCode == 404) {
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        // A verified Supabase invitation session is valid, but the account
+        // remains "invited" until the user chooses a password.
+        try {
+          final response = await http.get(
+            Uri.parse('$baseUrl/auth/invitation'),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${session.accessToken}',
+            },
+          ).timeout(const Duration(seconds: 60));
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body);
+            if (data is Map && data['user'] is Map) {
+              return AppUser.fromJson(
+                Map<String, dynamic>.from(data['user'] as Map),
+              );
+            }
+            throw AuthServiceException(
+              'Invalid invitation profile response from server.',
+            );
+          }
+
+          if (response.statusCode >= 500) {
+            throw AuthServiceException(
+              'Cannot reach Campus Barta server. Please try again.',
+              statusCode: response.statusCode,
+            );
+          }
+        } on AuthServiceException {
+          rethrow;
+        } catch (_) {
+          throw AuthServiceException(
+            'Could not verify your invitation session. Please try again.',
+          );
+        }
+
+        await logout();
+        return null;
+      }
+
+      if (e.statusCode == 404) {
         await logout();
         return null;
       }
@@ -295,19 +378,46 @@ class AuthService {
     await _supabase.auth.signOut();
   }
 
-  // Send a Supabase password recovery email to the account owner.
+  // Request password recovery using a Login ID or registered email.
   static Future<void> sendPasswordResetEmail(
-    String email,
+    String identifier,
   ) async {
     try {
-      await _supabase.auth.resetPasswordForEmail(
-        email.trim(),
-      );
-    } on AuthException catch (e) {
-      throw AuthServiceException(e.message);
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/auth/forgot-password'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'identifier': identifier.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+
+      dynamic data;
+      try {
+        data = jsonDecode(response.body);
+      } catch (_) {
+        data = null;
+      }
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300) {
+        final message = data is Map
+            ? (data['error'] ?? data['message'])?.toString()
+            : null;
+        throw AuthServiceException(
+          message ?? 'Could not request password recovery.',
+          statusCode: response.statusCode,
+        );
+      }
+    } on AuthServiceException {
+      rethrow;
     } catch (_) {
       throw AuthServiceException(
-        'Could not send the recovery email. '
+        'Could not send the recovery request. '
         'Check your connection and try again.',
       );
     }

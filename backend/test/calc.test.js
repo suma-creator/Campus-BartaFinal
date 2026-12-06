@@ -43,3 +43,33 @@ test('GPA weights credits and excludes F', () => {
   assert.equal(gpa([{ credit: 0.75, point: 3.5, grade: 'A-' }, { credit: 3, point: 3.25, grade: 'B+' }]).gpa, 3.3);
   assert.deepEqual(gpa([]), { gpa: 0, creditsEarned: 0 });
 });
+
+
+test('sessional result totals eight components and normalizes to 100', () => {
+  const { computeSessionalResult } = require('../src/calc');
+  const r = computeSessionalResult({
+    assignment: 25,
+    lab_report: 26,
+    lab_test: 27,
+    presentation: 28,
+    attendance: 24,
+    lab_quiz: 25,
+    lab_final: 90,
+    viva: 25
+  });
+  assert.equal(r.total, 270);
+  assert.equal(r.score, 90);
+  assert.equal(r.grade, 'A+');
+  assert.equal(r.gradePoint, 4);
+});
+
+test('sessional calculation rejects missing and out-of-range components', () => {
+  const { computeSessionalResult } = require('../src/calc');
+  const valid = {
+    assignment: 25, lab_report: 26, lab_test: 27, presentation: 28,
+    attendance: 24, lab_quiz: 25, lab_final: 90, viva: 25
+  };
+  assert.throws(() => computeSessionalResult({ ...valid, viva: null }), /viva is missing/);
+  assert.throws(() => computeSessionalResult({ ...valid, lab_final: 121 }), /lab_final must be between/);
+  assert.throws(() => computeSessionalResult({ ...valid, assignment: -1 }), /assignment must be between/);
+});

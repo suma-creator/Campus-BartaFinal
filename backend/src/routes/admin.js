@@ -24,7 +24,7 @@ router.get('/assignments', async (req, res) => {
        left join course_assignments ex on ex.course_id=ct.course_id and ex.batch=ct.batch and ex.role='examiner'
        left join users uct on uct.id=ct.teacher_id
        left join users uex on uex.id=ex.teacher_id
-      where ct.role='course_teacher' and ct.batch='2022-23' and c.department_id=(select id from departments where code='ICT')
+      where ct.role='course_teacher'
       order by c.code, ct.batch`);
   res.json({ assignments: rows });
 });
@@ -35,12 +35,12 @@ router.post('/assignments', async (req, res) => {
   if (![course_id, course_teacher_id, examiner_id].every((v) => typeof v === 'string' && uuid.test(v))) {
     throw new ApiError(400, 'course_id, course_teacher_id and examiner_id must be valid UUIDs');
   }
-  if (batch !== '2022-23') throw new ApiError(400, 'এই পর্যায়ে শুধু 2022-23 Batch-এর assignment করা যাবে');
+  if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) throw new ApiError(400, 'A valid batch is required');
   if (!['A', 'B'].includes(course_teacher_final_part)) throw new ApiError(400, 'course_teacher_final_part must be A or B');
   if (course_teacher_id === examiner_id) throw new ApiError(400, 'Course Teacher and Examiner must be two different teachers');
 
   const result = await withTx(async (c) => {
-    const course = await c.query("select c.id, c.department_id from courses c join departments d on d.id=c.department_id where c.id=$1 and d.code='ICT'", [course_id]);
+    const course = await c.query("select c.id, c.department_id from courses c where c.id=$1", [course_id]);
     if (!course.rows[0]) throw new ApiError(404, 'Course not found');
     const teachers = await c.query("select id from users where id = any($1::uuid[]) and role='teacher' and status='active' and department_id=$2", [[course_teacher_id, examiner_id], course.rows[0]?.department_id]);
     if (teachers.rows.length !== 2) throw new ApiError(400, 'Both assigned users must be active teachers');
@@ -78,6 +78,96 @@ router.post('/assignments', async (req, res) => {
   res.json({ ok: true, assignment: result });
 });
 
+// Sessional courses: Admin assigns each raw-mark component to its responsible teacher.
+const SESSIONAL_COMPONENTS = [
+  'assignment', 'lab_report', 'lab_test', 'presentation',
+  'attendance', 'lab_quiz', 'lab_final', 'viva'
+];
+
+router.get('/component-assignments', async (req, res) => {
+  const { rows } = await pool.query(
+    `select a.course_id, a.batch, c.code, c.title, a.component_key,
+            a.teacher_id, u.name as teacher_name, u.login_id
+       from course_component_assignments a
+       join courses c on c.id = a.course_id
+       join users u on u.id = a.teacher_id
+      order by c.code, a.batch, a.component_key`
+  );
+  res.json({ assignments: rows });
+});
+
+router.post('/component-assignments', async (req, res) => {
+  const { course_id, batch, assignments } = req.body || {};
+  if (!COURSE_UUID.test(course_id || '')) throw new ApiError(400, 'A valid course_id is required');
+  if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) {
+    throw new ApiError(400, 'A valid batch is required');
+  }
+  if (!Array.isArray(assignments) || assignments.length !== SESSIONAL_COMPONENTS.length) {
+    throw new ApiError(400, 'All eight sessional components must be assigned');
+  }
+  const keys = assignments.map((a) => a?.component_key);
+  if (new Set(keys).size !== SESSIONAL_COMPONENTS.length ||
+      SESSIONAL_COMPONENTS.some((key) => !keys.includes(key)) ||
+      assignments.some((a) => !COURSE_UUID.test(a?.teacher_id || ''))) {
+    throw new ApiError(400, 'Assign exactly one active teacher to each sessional component');
+  }
+
+  const saved = await withTx(async (c) => {
+    const course = await c.query(
+      "select id, department_id from courses where id=$1 and course_type='sessional' and is_active=true",
+      [course_id]
+    );
+    if (!course.rows[0]) throw new ApiError(404, 'Active sessional course not found');
+    const teacherIds = [...new Set(assignments.map((a) => a.teacher_id))];
+    const teachers = await c.query(
+      "select id from users where id=any($1::uuid[]) and role='teacher' and status='active' and department_id=$2",
+      [teacherIds, course.rows[0].department_id]
+    );
+    if (teachers.rows.length !== teacherIds.length) {
+      throw new ApiError(400, 'Every assigned user must be an active teacher in the course department');
+    }
+
+    const existing = await c.query(
+      'select id, status from result_sheets where course_id=$1 and batch=$2 for update',
+      [course_id, batch.trim()]
+    );
+    if (existing.rows[0]) {
+      const activity = await c.query(
+        `select exists(select 1 from sessional_marks where sheet_id=$1) as has_marks,
+                exists(select 1 from attendance_records where sheet_id=$1) as has_attendance,
+                exists(select 1 from course_component_assignments
+                        where course_id=$2 and batch=$3 and submitted_at is not null) as has_submitted_component`,
+        [existing.rows[0].id, course_id, batch.trim()]
+      );
+      if (existing.rows[0].status !== 'draft' || activity.rows[0].has_marks ||
+          activity.rows[0].has_attendance || activity.rows[0].has_submitted_component) {
+        throw new ApiError(409, 'এই কোর্সের নম্বর/attendance কাজ শুরু হয়েছে বা component submit হয়েছে; assignment পরিবর্তন করা যাবে না');
+      }
+    }
+
+    await c.query(
+      'delete from course_component_assignments where course_id=$1 and batch=$2',
+      [course_id, batch.trim()]
+    );
+    for (const item of assignments) {
+      await c.query(
+        `insert into course_component_assignments
+          (course_id, batch, teacher_id, component_key, created_by)
+         values ($1,$2,$3,$4,$5)`,
+        [course_id, batch.trim(), item.teacher_id, item.component_key, req.user.id]
+      );
+    }
+    await c.query(
+      'insert into result_sheets (course_id, batch) values ($1,$2) on conflict (course_id,batch) do nothing',
+      [course_id, batch.trim()]
+    );
+    await audit(c, req.user.id, 'sessional.component_assignments.update',
+      'course_component_assignment', `${course_id}:${batch.trim()}`, null, { assignments });
+    return assignments.length;
+  });
+  res.json({ ok: true, assigned_components: saved });
+});
+
 router.get('/sheets', async (req, res) => {
   const allowed = ['draft', 'submitted', 'published', 'correction'];
   const status = req.query.status;
@@ -85,8 +175,7 @@ router.get('/sheets', async (req, res) => {
   const { rows } = await pool.query(
     `select s.id, s.batch, s.status, s.teacher_status, s.examiner_status, s.published_at, c.code, c.title, c.semester_no
        from result_sheets s join courses c on c.id = s.course_id
-      where s.batch='2022-23' and c.department_id=(select id from departments where code='ICT')
-        and ($1::sheet_status is null or s.status = $1::sheet_status) order by c.semester_no, c.code`, [status || null]);
+      where ($1::sheet_status is null or s.status = $1::sheet_status) order by c.semester_no, c.code`, [status || null]);
   res.json({ sheets: rows });
 });
 
@@ -99,9 +188,13 @@ router.get('/sheets/:id/preview', async (req, res) => {
   const { results, issues } = await computeSheetResults(pool, sheet);
   res.json({
     sheet: { id: sheet.id, status: sheet.status, course: `${sheet.course_code} ${sheet.course_title}`, batch: sheet.batch },
-    results: results.map((r) => ({ login_id: r.student.login_id, name: r.student.name, ct_best3: r.ctBest3,
-      attendance_percent: r.attendancePercent, attendance_marks: r.attendanceMarks, part_a: r.partA, part_b: r.partB,
-      total_300: r.total, score_100: r.score, grade: r.grade, grade_point: r.gradePoint })),
+    results: results.map((r) => sheet.course_type === 'sessional'
+      ? ({ login_id: r.student.login_id, name: r.student.name, components: r.components,
+          total_300: r.total, score_100: r.score, grade: r.grade, grade_point: r.gradePoint })
+      : ({ login_id: r.student.login_id, name: r.student.name, ct_best3: r.ctBest3,
+          attendance_percent: r.attendancePercent, attendance_marks: r.attendanceMarks,
+          part_a: r.partA, part_b: r.partB, total_300: r.total, score_100: r.score,
+          grade: r.grade, grade_point: r.gradePoint })),
     issues
   });
 });
@@ -127,6 +220,12 @@ router.post('/sheets/:id/correction', async (req, res) => {
     if (component !== 'examiner') sets.push(`teacher_status='draft'`);
     if (component !== 'teacher') sets.push(`examiner_status='draft'`);
     await c.query(`update result_sheets set ${sets.join(', ')} where id=$1`, [sheet.id, reason.trim(), req.user.id]);
+    if (sheet.course_type === 'sessional') {
+      await c.query(
+        'update course_component_assignments set submitted_at=null where course_id=$1 and batch=$2',
+        [sheet.course_id, sheet.batch]
+      );
+    }
     await audit(c, req.user.id, 'sheet.correction_authorised', 'result_sheet', sheet.id,
       { status: sheet.status }, { component, reason: reason.trim() });
   });
@@ -135,32 +234,37 @@ router.post('/sheets/:id/correction', async (req, res) => {
 
 // Read-only setup data for the Admin account-creation form.
 router.get('/departments', async (req, res) => {
-  const { rows } = await pool.query("select id, code, name from departments where code='ICT' order by code");
+  const { rows } = await pool.query("select id, code, name from departments order by name, code");
   res.json({ departments: rows });
 });
 
 router.get('/users/teachers', async (req, res) => {
+  const departmentId = req.query.department_id;
+  if (departmentId !== undefined && !COURSE_UUID.test(departmentId)) {
+    throw new ApiError(400, 'A valid department_id is required');
+  }
   const { rows } = await pool.query(
     `select id, login_id, name, email
        from users
       where role='teacher' and status='active'
-        and department_id=(select id from departments where code='ICT')
-      order by name, login_id`
+        and ($1::uuid is null or department_id=$1)
+      order by name, login_id`,
+    [departmentId || null]
   );
   res.json({ teachers: rows });
 });
 
 router.get('/users/students', async (req, res) => {
   const batch = req.query.batch;
-  if (batch !== '2022-23') {
-    throw new ApiError(400, 'এই পর্যায়ে শুধু 2022-23 Batch-এর Student list পাওয়া যাবে');
+  if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) {
+    throw new ApiError(400, 'A valid batch query parameter is required');
   }
   const { rows } = await pool.query(
     `select id, login_id, name, email, batch
        from users
-      where role='student' and status='active' and batch='2022-23'
+      where role='student' and status='active' and batch=$1
       order by login_id`,
-    []
+    [batch.trim()]
   );
   res.json({ students: rows });
 });
@@ -178,7 +282,7 @@ router.get('/courses', async (req, res) => {
   const { rows } = await pool.query(
     `select id, code, title, course_type, credit, semester_no, is_active
        from courses
-      where department_id=$1 and department_id=(select id from departments where code='ICT') and ($2::int is null or semester_no=$2)
+      where department_id=$1 and ($2::int is null or semester_no=$2)
         and ($3::boolean or is_active=true)
       order by semester_no, code`,
     [departmentId, semester, includeInactive]
@@ -205,8 +309,8 @@ function validateCourse(body) {
 
 router.post('/courses', async (req, res) => {
   const course = validateCourse(req.body || {});
-  const dept = await pool.query("select id from departments where id=$1 and code='ICT'", [course.department_id]);
-  if (!dept.rows[0]) throw new ApiError(400, 'শুধু ICT Department-এর Course যোগ করা যাবে');
+  const dept = await pool.query("select id from departments where id=$1", [course.department_id]);
+  if (!dept.rows[0]) throw new ApiError(400, 'Department not found');
   const created = await withTx(async (c) => {
     const { rows } = await c.query(
       `insert into courses (department_id, code, title, course_type, credit, semester_no)
@@ -223,8 +327,8 @@ router.post('/courses', async (req, res) => {
 router.post('/courses/:id/update', async (req, res) => {
   if (!COURSE_UUID.test(req.params.id)) throw new ApiError(400, 'Invalid course ID');
   const course = validateCourse(req.body || {});
-  const dept = await pool.query("select id from departments where id=$1 and code='ICT'", [course.department_id]);
-  if (!dept.rows[0]) throw new ApiError(400, 'শুধু ICT Department-এর Course update করা যাবে');
+  const dept = await pool.query("select id from departments where id=$1", [course.department_id]);
+  if (!dept.rows[0]) throw new ApiError(400, 'Department not found');
   const updated = await withTx(async (c) => {
     const previous = await c.query('select * from courses where id=$1 for update', [req.params.id]);
     if (!previous.rows[0]) throw new ApiError(404, 'Course not found');
@@ -252,6 +356,47 @@ router.post('/courses/:id/deactivate', async (req, res) => {
     return rows[0];
   });
   res.json({ ok: true, course: changed });
+});
+
+// Account lifecycle controls. Disabled accounts are rejected by requireAuth on every API request.
+router.post('/users/:id/status', async (req, res) => {
+  const userId = req.params.id;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const status = req.body?.status;
+  if (!uuid.test(userId)) throw new ApiError(400, 'Invalid user ID');
+  if (!['active', 'disabled'].includes(status)) {
+    throw new ApiError(400, 'status must be active or disabled');
+  }
+
+  const updated = await withTx(async (client) => {
+    const previous = await client.query(
+      "select id, login_id, name, role, status from users where id=$1 for update",
+      [userId]
+    );
+    const account = previous.rows[0];
+    if (!account || !['student', 'teacher'].includes(account.role)) {
+      throw new ApiError(404, 'Student or teacher account not found');
+    }
+    if (account.status === status) {
+      return { ...account, unchanged: true };
+    }
+    const result = await client.query(
+      'update users set status=$2, token_version=token_version+1 where id=$1 returning id, login_id, name, role, status',
+      [userId, status]
+    );
+    await audit(
+      client,
+      req.user.id,
+      `account.${account.role}.${status === 'disabled' ? 'disable' : 'enable'}`,
+      'user',
+      userId,
+      account,
+      result.rows[0]
+    );
+    return result.rows[0];
+  });
+
+  res.json({ ok: true, user: updated });
 });
 
 // Admin-assisted password reset. The temporary password is returned once and never stored in plaintext.
@@ -303,11 +448,11 @@ router.post('/users/:id/enrollments', async (req, res) => {
   if (!Array.isArray(courseIds) || courseIds.some((id) => typeof id !== 'string' || !uuid.test(id)) || new Set(courseIds).size !== courseIds.length) {
     throw new ApiError(400, 'course_ids must be an array of unique course UUIDs');
   }
-  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active' and batch='2022-23' and department_id=(select id from departments where code='ICT')", [studentId]);
+  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active'", [studentId]);
   if (!student.rows[0]) throw new ApiError(404, 'Active student not found');
   if (courseIds.length) {
     const courses = await pool.query(
-      "select id from courses where id = any($1::uuid[]) and department_id=$2 and is_active=true and department_id=(select id from departments where code='ICT')", 
+      "select id from courses where id = any($1::uuid[]) and department_id=$2 and is_active=true", 
       [courseIds, student.rows[0].department_id]
     );
     if (courses.rows.length !== courseIds.length) throw new ApiError(400, 'One or more courses do not belong to the student department');
