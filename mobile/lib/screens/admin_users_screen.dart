@@ -314,14 +314,14 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 
   String _accountMessage(Map<String, String> credentials) {
-    return 'আসসালামু আলাইকুম,\\n\\n'
-        'আপনার Campus Barta account তৈরি করা হয়েছে।\\n\\n'
-        'Name: ${credentials['name']}\\n'
-        'Role: ${credentials['role']}\\n\\n'
-        'Login ID: ${credentials['login_id']}\\n'
-        'Temporary Password: ${credentials['temporary_password']}\\n\\n'
-        'প্রথমবার Login করার পর অবশ্যই আপনার password পরিবর্তন করবেন।\\n\\n'
-        'ধন্যবাদ।\\n'
+    return 'আসসালামু আলাইকুম,\n\n'
+        'আপনার Campus Barta account তৈরি করা হয়েছে।\n\n'
+        'Name: ${credentials['name']}\n'
+        'Role: ${credentials['role']}\n\n'
+        'Login ID: ${credentials['login_id']}\n'
+        'Temporary Password: ${credentials['temporary_password']}\n\n'
+        'প্রথমবার Login করার পর অবশ্যই আপনার password পরিবর্তন করবেন।\n\n'
+        'ধন্যবাদ।\n'
         'Campus Barta';
   }
 
