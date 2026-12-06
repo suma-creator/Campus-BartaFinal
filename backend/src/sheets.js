@@ -5,7 +5,7 @@ const { isUuid } = require('./validate');
 async function getSheet(q, id, { lock = false } = {}) {
   if (!isUuid(id)) throw new ApiError(404, 'Sheet not found');
   const { rows } = await q.query(
-    `select s.*, c.code as course_code, c.title as course_title, c.credit
+    `select s.*, c.code as course_code, c.title as course_title, c.credit, c.course_type
        from result_sheets s join courses c on c.id = s.course_id
       where s.id = $1 ${lock ? 'for update of s' : ''}`, [id]);
   if (!rows[0]) throw new ApiError(404, 'Sheet not found');
