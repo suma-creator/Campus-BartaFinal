@@ -10,6 +10,38 @@ const COLS = [
   { t: 'GP', x: 498, w: 38, a: 'right', k: (c) => c.grade_point.toFixed(2) }
 ];
 
+const SESSIONAL_COMPONENTS = [
+  ['assignment', 'Assignment', 30],
+  ['lab_report', 'Lab report', 30],
+  ['lab_test', 'Lab test', 30],
+  ['presentation', 'Presentation', 30],
+  ['attendance', 'Attendance', 30],
+  ['lab_quiz', 'Lab quiz', 30],
+  ['lab_final', 'Lab final', 120],
+  ['viva', 'Viva', 30]
+];
+
+function renderSessionalBreakdown(doc, course, y) {
+  const marks = course.marks && course.marks.components;
+  if (course.course_type !== 'sessional' || !marks) return y;
+
+  if (y > 690) { doc.addPage(); y = 40; }
+  doc.font('Helvetica-Bold').fontSize(8)
+    .text(`  Sessional components — ${course.code}`, 48, y);
+  y += 12;
+  doc.font('Helvetica').fontSize(8);
+  for (const [key, label, max] of SESSIONAL_COMPONENTS) {
+    const value = marks[key];
+    const shown = value === null || value === undefined ? '—' : Number(value).toFixed(2);
+    doc.text(label, 58, y, { width: 150, lineBreak: false });
+    doc.text(`${shown} / ${max}`, 210, y, { width: 80, align: 'right', lineBreak: false });
+    y += 11;
+    if (y > 740) { doc.addPage(); y = 40; }
+  }
+  y += 3;
+  return y;
+}
+
 /** Streams a one-semester marksheet to `out` (an HTTP response). English only. */
 function renderMarksheet(out, { student, semester, serial }) {
   const doc = new PDFDocument({ size: 'A4', margin: 40,
@@ -36,12 +68,14 @@ function renderMarksheet(out, { student, semester, serial }) {
   header();
   doc.font('Helvetica').fontSize(9);
   for (const course of semester.courses) {
-    if (y > 740) { doc.addPage(); y = 40; header(); doc.font('Helvetica').fontSize(9); }
+    if (y > 720) { doc.addPage(); y = 40; header(); doc.font('Helvetica').fontSize(9); }
     for (const c of COLS) doc.text(String(c.k(course)), c.x, y, { width: c.w, align: c.a, lineBreak: false, ellipsis: true });
     y += 16;
+    y = renderSessionalBreakdown(doc, course, y);
   }
   doc.moveTo(40, y).lineTo(536, y).stroke(); y += 12;
 
+  if (y > 700) { doc.addPage(); y = 40; }
   doc.font('Helvetica-Bold').fontSize(10);
   doc.text(`Semester GPA: ${semester.gpa.toFixed(2)}     Credits earned: ${semester.credits_earned}`, 40, y); y += 16;
   doc.text(`CGPA (up to this semester): ${semester.cgpa_to_date.toFixed(2)}     Total credits earned: ${semester.credits_earned_to_date}`, 40, y); y += 18;
@@ -54,4 +88,4 @@ function renderMarksheet(out, { student, semester, serial }) {
   doc.end();
 }
 
-module.exports = { renderMarksheet };
+module.exports = { renderMarksheet, SESSIONAL_COMPONENTS };
