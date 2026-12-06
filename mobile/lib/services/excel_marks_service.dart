@@ -7,8 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'api_client.dart';
 
 class ExcelMarksService {
-  static Future<void> downloadTemplate(String sheetId) async {
-    final bytes = await ApiClient.getBytes('/sheets/$sheetId/excel-template');
+  static Future<void> downloadTemplate(String sheetId, {String? componentKey}) async {
+    final query = componentKey == null ? '' : '?component_key=$componentKey';
+    final bytes = await ApiClient.getBytes('/sheets/$sheetId/excel-template$query');
     final directory = await getApplicationDocumentsDirectory();
     final file = File('${directory.path}/campus_barta_marks_$sheetId.xlsx');
     await file.writeAsBytes(bytes, flush: true);
@@ -22,9 +23,10 @@ class ExcelMarksService {
     required String sheetId,
     required Uint8List bytes,
     required String filename,
+    String? componentKey,
   }) async {
     final response = await ApiClient.postFile(
-      '/sheets/$sheetId/excel-preview',
+      '/sheets/$sheetId/excel-preview${componentKey == null ? '' : '?component_key=$componentKey'}',
       bytes: bytes,
       filename: filename,
     );
