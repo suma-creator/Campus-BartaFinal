@@ -13,7 +13,6 @@ import 'admin_courses_screen.dart';
 import 'admin_assignments_screen.dart';
 import 'admin_sessional_assignments_screen.dart';
 import 'attendance_screen.dart';
-import 'teacher_sessional_screen.dart';
 import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
 import 'language_selection_screen.dart';
