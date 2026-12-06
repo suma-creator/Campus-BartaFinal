@@ -18,7 +18,8 @@ dependencies:
   path_provider: ^2.1.6
   open_filex: ^5.0.0
   supabase_flutter: ^2.18.3
-  url_launcher: ^6.3.3\n  file_picker: ^10.3.7
+  url_launcher: ^6.3.3
+  file_picker: ^10.3.7
 
 dev_dependencies:
   flutter_test:
