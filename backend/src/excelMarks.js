@@ -138,6 +138,10 @@ async function parseWorkbook(buffer, { sheet, roster, assignment }) {
     seen.add(normalized);
     const student = byLogin.get(normalized);
     if (!student) { errors.push(`Row ${rowNo}: Student ID ${loginId} is not in this course roster`); continue; }
+    if (String(name).trim() !== String(student.name).trim()) {
+      errors.push(`Row ${rowNo}: Student Name does not match Student ID ${loginId}`);
+      continue;
+    }
     const values = {};
     let valid = true;
     for (let i = 0; i < keys.length; i++) {
