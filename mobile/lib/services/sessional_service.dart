@@ -149,19 +149,20 @@ class SessionalService {
         .toList();
   }
 
-  static Future<SessionalSheetDetail> loadSheet(String id) async {
-    final data = await ApiClient.get('/sheets/sessional/$id');
+  static Future<SessionalSheetDetail> loadSheet(String id, String componentKey) async {
+    final data = await ApiClient.get('/sheets/sessional/$id?component_key=$componentKey');
     if (data is! Map) throw ApiException('Could not read the student list.');
     return SessionalSheetDetail.fromJson(Map<String, dynamic>.from(data));
   }
 
   static Future<void> saveMarks(
-      String sheetId, List<Map<String, dynamic>> entries) async {
+      String sheetId, String componentKey, List<Map<String, dynamic>> entries) async {
     await ApiClient.put('/sheets/sessional/$sheetId/marks',
-        body: {'entries': entries});
+        body: {'component_key': componentKey, 'entries': entries});
   }
 
-  static Future<void> submit(String sheetId) async {
-    await ApiClient.post('/sheets/sessional/$sheetId/submit');
+  static Future<void> submit(String sheetId, String componentKey) async {
+    await ApiClient.post('/sheets/sessional/$sheetId/submit',
+        body: {'component_key': componentKey});
   }
 }
