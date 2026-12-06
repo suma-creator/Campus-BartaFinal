@@ -26,7 +26,7 @@ class _AdminSessionalAssignmentsScreenState extends State<AdminSessionalAssignme
       final d=await ApiClient.get('/admin/departments');
       if(d is! Map || d['departments'] is! List || (d['departments'] as List).isEmpty) throw ApiException('Department পাওয়া যায়নি।');
       final dept=Map<String,dynamic>.from((d['departments'] as List).first as Map);
-      final responses=await Future.wait([ApiClient.get('/admin/courses?department_id=${dept['id']}'),ApiClient.get('/admin/users/teachers'),ApiClient.get('/admin/component-assignments')]);
+      final responses=await Future.wait([ApiClient.get('/admin/courses?department_id=${dept['id']}'),ApiClient.get('/admin/users/teachers?department_id=${dept['id']}'),ApiClient.get('/admin/component-assignments')]);
       final courseData=responses[0], teacherData=responses[1], assignmentData=responses[2];
       if(courseData is! Map || teacherData is! Map || assignmentData is! Map) throw ApiException('Server response সঠিক নয়।');
       _courses=(courseData['courses'] as List).map((e)=>Map<String,dynamic>.from(e as Map)).where((c)=>c['course_type']=='sessional' && c['is_active']!=false).toList();
