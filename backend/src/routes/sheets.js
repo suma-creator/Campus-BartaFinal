@@ -276,7 +276,7 @@ router.put('/sessional/:id/marks', async (req, res) => {
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not editable');
     }
-    const componentKey = req.body?.component_key;
+    const componentKey = req.body?.component_key || req.query.component_key;
     if (!componentKey) throw new ApiError(400, 'component_key is required');
     const assigned = await c.query(
       `select id, component_key, submitted_at from course_component_assignments
