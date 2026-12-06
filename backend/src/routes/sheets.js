@@ -443,7 +443,7 @@ router.get('/:id/excel-template', async (req, res) => {
 router.post('/:id/excel-preview', receiveExcel, async (req, res) => {
   if (!req.file) throw new ApiError(400, 'Choose an .xlsx file to upload');
   const sheet = await S.getSheet(pool, req.params.id);
-  const assignment = await getExcelAssignment(sheet, req.user.id);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key);
   const roster = await S.loadRoster(pool, sheet);
   const parsed = await parseWorkbook(req.file.buffer, { sheet, roster, assignment });
   const target = sheet.course_type === 'sessional'
