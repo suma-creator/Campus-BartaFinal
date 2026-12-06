@@ -321,8 +321,22 @@ router.post('/sessional/:id/submit', async (req, res) => {
       .map((student) => ({ login_id: student.login_id, problem: `${a.component_key} mark missing` }));
     if (missing.length) throw new ApiError(422, 'Cannot submit: component marks are incomplete', missing.slice(0, 50));
     await c.query('update course_component_assignments set submitted_at=now() where id=$1', [a.id]);
+    const completion = await c.query(
+      `select count(*)::int as total, count(*) filter (where submitted_at is not null)::int as submitted
+         from course_component_assignments where course_id=$1 and batch=$2`,
+      [sheet.course_id, sheet.batch]
+    );
+    if (completion.rows[0].total === 8 && completion.rows[0].submitted === 8) {
+      await c.query(
+        `update result_sheets set teacher_status='submitted', examiner_status='submitted',
+           teacher_submitted_at=now(), examiner_submitted_at=now(), status='submitted'
+         where id=$1`,
+        [sheet.id]
+      );
+    }
     await audit(c, req.user.id, 'sessional.component.submit', 'course_component_assignment',
-      a.id, null, { sheet_id: sheet.id, component_key: a.component_key, students: roster.length });
+      a.id, null, { sheet_id: sheet.id, component_key: a.component_key, students: roster.length,
+        all_components_submitted: completion.rows[0].total === 8 && completion.rows[0].submitted === 8 });
   });
   res.json({ ok: true });
 });
