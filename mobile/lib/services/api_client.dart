@@ -157,11 +157,11 @@ class ApiClient {
         ? (data['error'] ?? data['message'])?.toString()
         : null;
     final details = data is Map && data['details'] is List
-        ? (data['details'] as List).map((item) => item.toString()).join('\\n')
+        ? (data['details'] as List).map((item) => item.toString()).join('\n')
         : null;
     final message = details == null || details.isEmpty
         ? serverMessage
-        : '${serverMessage ?? 'Invalid file'}\\n$details';
+        : '${serverMessage ?? 'Invalid file'}\n$details';
 
     if (response.statusCode == 401) {
       await AuthService.logout();
