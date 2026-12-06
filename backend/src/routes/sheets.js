@@ -10,6 +10,19 @@ const S = require('../sheets');
 
 const LOCKED_MSG = 'These marks are locked. A correction must be authorised by the administrator.';
 
+async function assertAttendanceAssignment(q, sheet, userId) {
+  if (sheet.course_type !== 'sessional') {
+    await S.assignedRole(q, sheet, userId, 'course_teacher');
+    return;
+  }
+  const { rows } = await q.query(
+    `select id from course_component_assignments
+      where course_id=$1 and batch=$2 and teacher_id=$3 and component_key='attendance'`,
+    [sheet.course_id, sheet.batch, userId]
+  );
+  if (!rows[0]) throw new ApiError(403, 'You are not assigned to this course attendance component');
+}
+
 router.get('/mine', async (req, res) => {
   const { rows } = await pool.query(
     `select s.id, s.batch, s.status, s.teacher_status, s.examiner_status, c.code, c.title, c.credit, a.role,
@@ -95,7 +108,7 @@ router.put('/:id/part-b', (req, res) =>
 router.get('/:id/attendance', async (req, res) => {
   const { classDate, classNo } = parseAttendanceSession(req.query.class_date, req.query.class_no);
   const sheet = await S.getSheet(pool, req.params.id);
-  await S.assignedRole(pool, sheet, req.user.id, 'course_teacher');
+  await assertAttendanceAssignment(pool, sheet, req.user.id);
   const roster = await S.loadRoster(pool, sheet);
   const { rows } = await pool.query(
     `select student_id, present
@@ -119,7 +132,7 @@ router.post('/:id/attendance', async (req, res) => {
   const { classDate, classNo, records } = parseAttendance(req.body);
   await withTx(async (c) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
-    await S.assignedRole(c, sheet, req.user.id, 'course_teacher');
+    await assertAttendanceAssignment(c, sheet, req.user.id);
     if (sheet.teacher_status !== 'draft') throw new ApiError(409, LOCKED_MSG);
     const roster = await S.loadRoster(c, sheet);
     const ids = new Set(roster.map((r) => r.id));
@@ -215,15 +228,22 @@ router.get('/sessional/:id', async (req, res) => {
     [sheet.id, key]
   );
   const saved = new Map(marks.map((m) => [m.student_id, m.mark]));
+  const attendance = key === 'attendance' ? await S.attendanceCounts(pool, sheet.id) : null;
+  const scales = attendance ? await S.loadScales(pool) : null;
   const roster = await S.loadRoster(pool, sheet);
   res.json({
     sheet: { id: sheet.id, batch: sheet.batch, status: sheet.status,
       course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit },
       component_key: key, component_max: SESSIONAL_MAX[key],
       locked: Boolean(assignment.rows[0].submitted_at) || sheet.status !== 'draft' },
-    students: roster.map((student) => ({
-      ...student, mark: saved.has(student.id) ? saved.get(student.id) : null
-    }))
+    students: roster.map((student) => {
+      if (key === 'attendance') {
+        const a = attendance.get(student.id) || { held: 0, present: 0 };
+        return { ...student, mark: a.held ? attendanceResult(a.present, a.held, scales.attendanceScale).marks : null,
+          attendance_held: a.held, attendance_present: a.present };
+      }
+      return { ...student, mark: saved.has(student.id) ? saved.get(student.id) : null };
+    })
   });
 });
 
@@ -261,6 +281,9 @@ router.put('/sessional/:id/marks', async (req, res) => {
     const assignment = assigned.rows[0];
     if (!assignment) throw new ApiError(403, 'You are not assigned to this sessional course');
     if (assignment.submitted_at) throw new ApiError(409, LOCKED_MSG);
+    if (assignment.component_key === 'attendance') {
+      throw new ApiError(400, 'Attendance marks are calculated from attendance records; use the attendance session endpoint');
+    }
     const max = SESSIONAL_MAX[assignment.component_key];
     for (const entry of entries) {
       if (Number(entry.mark) > max) {
@@ -312,11 +335,17 @@ router.post('/sessional/:id/submit', async (req, res) => {
     if (a.submitted_at) throw new ApiError(409, 'This component has already been submitted');
     const roster = await S.loadRoster(c, sheet);
     if (!roster.length) throw new ApiError(400, 'No enrolled students');
-    const { rows } = await c.query(
-      'select student_id from sessional_marks where sheet_id=$1 and component_key=$2',
-      [sheet.id, a.component_key]
-    );
-    const present = new Set(rows.map((r) => r.student_id));
+    let present;
+    if (a.component_key === 'attendance') {
+      const attendance = await S.attendanceCounts(c, sheet.id);
+      present = new Set([...attendance.entries()].filter(([, counts]) => counts.held > 0).map(([studentId]) => studentId));
+    } else {
+      const { rows } = await c.query(
+        'select student_id from sessional_marks where sheet_id=$1 and component_key=$2',
+        [sheet.id, a.component_key]
+      );
+      present = new Set(rows.map((r) => r.student_id));
+    }
     const missing = roster.filter((student) => !present.has(student.id))
       .map((student) => ({ login_id: student.login_id, problem: `${a.component_key} mark missing` }));
     if (missing.length) throw new ApiError(422, 'Cannot submit: component marks are incomplete', missing.slice(0, 50));
