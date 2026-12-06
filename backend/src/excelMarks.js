@@ -88,7 +88,8 @@ async function createTemplate({ sheet, roster, assignment }) {
     row.getCell(2).protection = { locked: true };
     for (let i = 3; i <= keys.length + 2; i++) {
       const key = keys[i - 3];
-      row.getCell(i).protection = { locked: false };\n      row.getCell(i).dataValidation = {
+      row.getCell(i).protection = { locked: false };
+      row.getCell(i).dataValidation = {
         type: 'decimal', operator: 'between', formulae: [0, sheet.course_type === 'sessional' ? SESSIONAL_MAX[key] : THEORY_MAX[key]],
         allowBlank: false, showErrorMessage: true, errorTitle: 'Invalid mark',
         error: `Enter a number from 0 to ${sheet.course_type === 'sessional' ? SESSIONAL_MAX[key] : THEORY_MAX[key]}.`
