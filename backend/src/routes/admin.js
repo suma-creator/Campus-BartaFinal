@@ -78,6 +78,92 @@ router.post('/assignments', async (req, res) => {
   res.json({ ok: true, assignment: result });
 });
 
+// Sessional courses: Admin assigns each raw-mark component to its responsible teacher.
+const SESSIONAL_COMPONENTS = [
+  'assignment', 'lab_report', 'lab_test', 'presentation',
+  'attendance', 'lab_quiz', 'lab_final', 'viva'
+];
+
+router.get('/component-assignments', async (req, res) => {
+  const { rows } = await pool.query(
+    `select a.course_id, a.batch, c.code, c.title, a.component_key,
+            a.teacher_id, u.name as teacher_name, u.login_id
+       from course_component_assignments a
+       join courses c on c.id = a.course_id
+       join users u on u.id = a.teacher_id
+      order by c.code, a.batch, a.component_key`
+  );
+  res.json({ assignments: rows });
+});
+
+router.post('/component-assignments', async (req, res) => {
+  const { course_id, batch, assignments } = req.body || {};
+  if (!COURSE_UUID.test(course_id || '')) throw new ApiError(400, 'A valid course_id is required');
+  if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) {
+    throw new ApiError(400, 'A valid batch is required');
+  }
+  if (!Array.isArray(assignments) || assignments.length !== SESSIONAL_COMPONENTS.length) {
+    throw new ApiError(400, 'All eight sessional components must be assigned');
+  }
+  const keys = assignments.map((a) => a?.component_key);
+  if (new Set(keys).size !== SESSIONAL_COMPONENTS.length ||
+      SESSIONAL_COMPONENTS.some((key) => !keys.includes(key)) ||
+      assignments.some((a) => !COURSE_UUID.test(a?.teacher_id || ''))) {
+    throw new ApiError(400, 'Assign exactly one active teacher to each sessional component');
+  }
+
+  const saved = await withTx(async (c) => {
+    const course = await c.query(
+      "select id, department_id from courses where id=$1 and course_type='sessional' and is_active=true",
+      [course_id]
+    );
+    if (!course.rows[0]) throw new ApiError(404, 'Active sessional course not found');
+    const teacherIds = [...new Set(assignments.map((a) => a.teacher_id))];
+    const teachers = await c.query(
+      "select id from users where id=any($1::uuid[]) and role='teacher' and status='active' and department_id=$2",
+      [teacherIds, course.rows[0].department_id]
+    );
+    if (teachers.rows.length !== teacherIds.length) {
+      throw new ApiError(400, 'Every assigned user must be an active teacher in the course department');
+    }
+
+    const existing = await c.query(
+      'select id, status from result_sheets where course_id=$1 and batch=$2 for update',
+      [course_id, batch.trim()]
+    );
+    if (existing.rows[0]) {
+      const activity = await c.query(
+        'select exists(select 1 from sessional_marks where sheet_id=$1) as has_marks',
+        [existing.rows[0].id]
+      );
+      if (existing.rows[0].status !== 'draft' || activity.rows[0].has_marks) {
+        throw new ApiError(409, 'এই কোর্সের নম্বরের কাজ শুরু হয়েছে; component assignment পরিবর্তন করা যাবে না');
+      }
+    }
+
+    await c.query(
+      'delete from course_component_assignments where course_id=$1 and batch=$2',
+      [course_id, batch.trim()]
+    );
+    for (const item of assignments) {
+      await c.query(
+        `insert into course_component_assignments
+          (course_id, batch, teacher_id, component_key, created_by)
+         values ($1,$2,$3,$4,$5)`,
+        [course_id, batch.trim(), item.teacher_id, item.component_key, req.user.id]
+      );
+    }
+    await c.query(
+      'insert into result_sheets (course_id, batch) values ($1,$2) on conflict (course_id,batch) do nothing',
+      [course_id, batch.trim()]
+    );
+    await audit(c, req.user.id, 'sessional.component_assignments.update',
+      'course_component_assignment', `${course_id}:${batch.trim()}`, null, { assignments });
+    return assignments.length;
+  });
+  res.json({ ok: true, assigned_components: saved });
+});
+
 router.get('/sheets', async (req, res) => {
   const allowed = ['draft', 'submitted', 'published', 'correction'];
   const status = req.query.status;
