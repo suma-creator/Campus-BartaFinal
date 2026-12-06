@@ -11,6 +11,7 @@ import 'admin_results_screen.dart';
 import 'admin_users_screen.dart';
 import 'admin_courses_screen.dart';
 import 'admin_assignments_screen.dart';
+import 'admin_sessional_assignments_screen.dart';
 import 'attendance_screen.dart';
 import 'teacher_sessional_screen.dart';
 import 'profile_screen.dart';
@@ -319,6 +320,15 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                         Navigator.pop(context);
                         Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) => const AdminResultsScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.assignment_turned_in_outlined),
+                      title: const Text('Sessional Component Assignment'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const AdminSessionalAssignmentsScreen()));
                       },
                     ),
                     ListTile(
