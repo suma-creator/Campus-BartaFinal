@@ -408,7 +408,7 @@ async function getExcelAssignment(sheet, userId) {
   }
   const assignment = await S.assignedAssignment(pool, sheet, userId);
   const status = assignment.role === 'course_teacher' ? sheet.teacher_status : sheet.examiner_status;
-  if (status !== 'draft' || sheet.status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+  if (status !== 'draft') throw new ApiError(409, LOCKED_MSG);
   return assignment;
 }
 
