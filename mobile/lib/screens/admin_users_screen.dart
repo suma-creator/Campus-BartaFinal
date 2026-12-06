@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/api_client.dart';
 import '../services/app_localizations.dart';
@@ -29,7 +30,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   String? _error;
   String? _success;
 
-  Map<String, String>? _createdInvitation;
+  Map<String, String>? _createdCredentials;
 
   List<Map<String, dynamic>> _departments = [];
   List<Map<String, dynamic>> _courses = [];
@@ -213,7 +214,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       _saving = true;
       _error = null;
       _success = null;
-      _createdInvitation = null;
+      _createdCredentials = null;
     });
 
     try {
@@ -248,21 +249,23 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       final loginId = user['login_id']?.toString() ??
           _loginId.text.trim();
 
-      if (user['invitation_sent'] != true ||
-          user['status']?.toString() != 'invited') {
+      final temporaryPassword = user['temporary_password']?.toString();
+      if (user['status']?.toString() != 'active' ||
+          user['must_change_password'] != true ||
+          temporaryPassword == null || temporaryPassword.isEmpty) {
         throw ApiException(
-          'Account response did not confirm an invitation. '
-          'Do not create the account again; verify the Admin API response.',
+          'Account was created but temporary login credentials were not returned. '
+          'Do not create the account again; contact the administrator.',
         );
       }
 
       if (!mounted) return;
       setState(() {
-        _createdInvitation = {
+        _createdCredentials = {
           'login_id': loginId,
           'name': user['name']?.toString() ?? _name.text.trim(),
-          'email': user['email']?.toString() ?? _email.text.trim(),
           'role': _isStudent ? 'Student' : 'Teacher',
+          'temporary_password': temporaryPassword,
         };
       });
 
@@ -310,9 +313,39 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
-  Widget _invitationCard(ThemeData theme) {
-    final invitation = _createdInvitation;
-    if (invitation == null) return const SizedBox.shrink();
+  String _accountMessage(Map<String, String> credentials) {
+    return 'আসসালামু আলাইকুম,\\n\\n'
+        'আপনার Campus Barta account তৈরি করা হয়েছে।\\n\\n'
+        'Name: ${credentials['name']}\\n'
+        'Role: ${credentials['role']}\\n\\n'
+        'Login ID: ${credentials['login_id']}\\n'
+        'Temporary Password: ${credentials['temporary_password']}\\n\\n'
+        'প্রথমবার Login করার পর অবশ্যই আপনার password পরিবর্তন করবেন।\\n\\n'
+        'ধন্যবাদ।\\n'
+        'Campus Barta';
+  }
+
+  Future<void> _openWhatsApp() async {
+    final credentials = _createdCredentials;
+    if (credentials == null) return;
+    final message = _accountMessage(credentials);
+    final uri = Uri.parse(
+      'https://wa.me/?text=${Uri.encodeComponent(message)}',
+    );
+    final opened = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('WhatsApp খুলতে পারেনি। Message copy করে পাঠান।')),
+      );
+    }
+  }
+
+  Widget _credentialsCard(ThemeData theme) {
+    final credentials = _createdCredentials;
+    if (credentials == null) return const SizedBox.shrink();
     return Card(
       color: AppColors.primary.withOpacity(.10),
       child: Padding(
@@ -321,22 +354,51 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              const Icon(Icons.mark_email_read_outlined, color: Colors.green),
+              const Icon(Icons.check_circle_outline, color: Colors.green),
               const SizedBox(width: 8),
-              Expanded(child: Text('Invitation sent',
+              Expanded(child: Text('Account created successfully',
                 style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
             ]),
             const SizedBox(height: 12),
-            Text('Name: ${invitation['name']}'),
-            Text('Role: ${invitation['role']}'),
-            Text('Email: ${invitation['email']}'),
+            Text('Name: ${credentials['name']}'),
+            Text('Role: ${credentials['role']}'),
             const SizedBox(height: 8),
             const Text('Login ID', style: TextStyle(fontWeight: FontWeight.w700)),
-            SelectableText(invitation['login_id']!),
+            SelectableText(credentials['login_id']!),
+            const SizedBox(height: 8),
+            const Text('Temporary Password', style: TextStyle(fontWeight: FontWeight.w700)),
+            SelectableText(credentials['temporary_password']!),
             const SizedBox(height: 10),
             const Text(
-              'অ্যাকাউন্টটি Invited অবস্থায় আছে। ব্যবহারকারী email-এর invitation link খুলে password সেট করলে account active হবে।',
+              'প্রথমবার Login করার পর Student/Teacher-কে অবশ্যই password পরিবর্তন করতে হবে।',
               style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _openWhatsApp,
+                icon: const Icon(Icons.chat),
+                label: const Text('Send account details via WhatsApp'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: _accountMessage(credentials)),
+                  );
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Account message copied')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy message'),
+              ),
             ),
           ],
         ),
@@ -411,7 +473,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'শুধু Admin account তৈরি করতে পারবেন। Student ও Teacher email invitation থেকে নিজের password সেট করবেন।',
+                          'শুধু Admin account তৈরি করতে পারবেন। Create করার পর Login ID ও temporary password WhatsApp-এ পাঠাতে পারবেন।',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.gray,
                           ),
@@ -684,7 +746,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        _invitationCard(theme),
+                        _credentialsCard(theme),
                       ],
                     ),
                   ),
