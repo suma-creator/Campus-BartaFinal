@@ -14,6 +14,7 @@ import 'admin_assignments_screen.dart';
 import 'admin_sessional_assignments_screen.dart';
 import 'attendance_screen.dart';
 import 'teacher_sessional_screen.dart';
+import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
 import 'language_selection_screen.dart';
 
@@ -1185,7 +1186,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
 
   void _openSessionalMarks() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
+      MaterialPageRoute(builder: (_) => const TeacherMarksHomeScreen()),
     );
   }
 
@@ -1348,6 +1349,14 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 onTap: () {
                   Navigator.pop(context);
                   _openAttendance();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.upload_file_outlined),
+                title: const Text('Marks Upload'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openSessionalMarks();
                 },
               ),
               ListTile(
