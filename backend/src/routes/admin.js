@@ -133,11 +133,15 @@ router.post('/component-assignments', async (req, res) => {
     );
     if (existing.rows[0]) {
       const activity = await c.query(
-        'select exists(select 1 from sessional_marks where sheet_id=$1) as has_marks',
-        [existing.rows[0].id]
+        `select exists(select 1 from sessional_marks where sheet_id=$1) as has_marks,
+                exists(select 1 from attendance_records where sheet_id=$1) as has_attendance,
+                exists(select 1 from course_component_assignments
+                        where course_id=$2 and batch=$3 and submitted_at is not null) as has_submitted_component`,
+        [existing.rows[0].id, course_id, batch.trim()]
       );
-      if (existing.rows[0].status !== 'draft' || activity.rows[0].has_marks) {
-        throw new ApiError(409, 'এই কোর্সের নম্বরের কাজ শুরু হয়েছে; component assignment পরিবর্তন করা যাবে না');
+      if (existing.rows[0].status !== 'draft' || activity.rows[0].has_marks ||
+          activity.rows[0].has_attendance || activity.rows[0].has_submitted_component) {
+        throw new ApiError(409, 'এই কোর্সের নম্বর/attendance কাজ শুরু হয়েছে বা component submit হয়েছে; assignment পরিবর্তন করা যাবে না');
       }
     }
 
@@ -235,12 +239,17 @@ router.get('/departments', async (req, res) => {
 });
 
 router.get('/users/teachers', async (req, res) => {
+  const departmentId = req.query.department_id;
+  if (departmentId !== undefined && !COURSE_UUID.test(departmentId)) {
+    throw new ApiError(400, 'A valid department_id is required');
+  }
   const { rows } = await pool.query(
     `select id, login_id, name, email
        from users
       where role='teacher' and status='active'
-        
-      order by name, login_id`
+        and ($1::uuid is null or department_id=$1)
+      order by name, login_id`,
+    [departmentId || null]
   );
   res.json({ teachers: rows });
 });
