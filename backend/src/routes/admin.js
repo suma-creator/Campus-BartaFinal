@@ -184,9 +184,13 @@ router.get('/sheets/:id/preview', async (req, res) => {
   const { results, issues } = await computeSheetResults(pool, sheet);
   res.json({
     sheet: { id: sheet.id, status: sheet.status, course: `${sheet.course_code} ${sheet.course_title}`, batch: sheet.batch },
-    results: results.map((r) => ({ login_id: r.student.login_id, name: r.student.name, ct_best3: r.ctBest3,
-      attendance_percent: r.attendancePercent, attendance_marks: r.attendanceMarks, part_a: r.partA, part_b: r.partB,
-      total_300: r.total, score_100: r.score, grade: r.grade, grade_point: r.gradePoint })),
+    results: results.map((r) => sheet.course_type === 'sessional'
+      ? ({ login_id: r.student.login_id, name: r.student.name, components: r.components,
+          total_300: r.total, score_100: r.score, grade: r.grade, grade_point: r.gradePoint })
+      : ({ login_id: r.student.login_id, name: r.student.name, ct_best3: r.ctBest3,
+          attendance_percent: r.attendancePercent, attendance_marks: r.attendanceMarks,
+          part_a: r.partA, part_b: r.partB, total_300: r.total, score_100: r.score,
+          grade: r.grade, grade_point: r.gradePoint })),
     issues
   });
 });
@@ -212,6 +216,12 @@ router.post('/sheets/:id/correction', async (req, res) => {
     if (component !== 'examiner') sets.push(`teacher_status='draft'`);
     if (component !== 'teacher') sets.push(`examiner_status='draft'`);
     await c.query(`update result_sheets set ${sets.join(', ')} where id=$1`, [sheet.id, reason.trim(), req.user.id]);
+    if (sheet.course_type === 'sessional') {
+      await c.query(
+        'update course_component_assignments set submitted_at=null where course_id=$1 and batch=$2',
+        [sheet.course_id, sheet.batch]
+      );
+    }
     await audit(c, req.user.id, 'sheet.correction_authorised', 'result_sheet', sheet.id,
       { status: sheet.status }, { component, reason: reason.trim() });
   });
