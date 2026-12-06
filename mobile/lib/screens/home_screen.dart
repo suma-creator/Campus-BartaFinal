@@ -1196,6 +1196,12 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
     );
   }
 
+  void _openSessionalMarks() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
+    );
+  }
+
   void _openDirectory() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const DirectoryScreen()),
