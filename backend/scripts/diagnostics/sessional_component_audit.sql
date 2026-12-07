@@ -20,7 +20,7 @@ assignment_summary as (
   select
     a.course_id,
     a.batch,
-    count(*)::int as assignment_count,
+    count(a.component_key)::int as assignment_count,
     array_agg(a.component_key order by a.component_key)
       filter (where a.component_key is not null) as configured_components,
     count(*) filter (where a.component_key in ('assignment', 'lab_report'))::int
