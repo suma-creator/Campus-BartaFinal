@@ -80,9 +80,9 @@ router.post('/assignments', async (req, res) => {
 
 // Sessional courses: Admin assigns each raw-mark component to its responsible teacher.
 const SESSIONAL_COMPONENTS = [
-  'assignment', 'lab_report', 'lab_test', 'presentation',
-  'attendance', 'lab_quiz', 'lab_final', 'viva'
+  'lab_test', 'presentation', 'attendance', 'lab_quiz', 'lab_final', 'viva'
 ];
+const SESSIONAL_ALTERNATIVES = ['assignment', 'lab_report'];
 
 router.get('/component-assignments', async (req, res) => {
   const { rows } = await pool.query(
@@ -102,14 +102,15 @@ router.post('/component-assignments', async (req, res) => {
   if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) {
     throw new ApiError(400, 'A valid batch is required');
   }
-  if (!Array.isArray(assignments) || assignments.length !== SESSIONAL_COMPONENTS.length) {
-    throw new ApiError(400, 'All eight sessional components must be assigned');
+  if (!Array.isArray(assignments) || assignments.length !== SESSIONAL_COMPONENTS.length + 1) {
+    throw new ApiError(400, 'Assign six required components and exactly one of Assignment or Lab Report');
   }
   const keys = assignments.map((a) => a?.component_key);
-  if (new Set(keys).size !== SESSIONAL_COMPONENTS.length ||
+  const alternativeCount = SESSIONAL_ALTERNATIVES.filter((key) => keys.includes(key)).length;
+  if (new Set(keys).size !== assignments.length || alternativeCount !== 1 ||
       SESSIONAL_COMPONENTS.some((key) => !keys.includes(key)) ||
       assignments.some((a) => !COURSE_UUID.test(a?.teacher_id || ''))) {
-    throw new ApiError(400, 'Assign exactly one active teacher to each sessional component');
+    throw new ApiError(400, 'Assign six required components and exactly one active teacher to Assignment or Lab Report');
   }
 
   const saved = await withTx(async (c) => {
