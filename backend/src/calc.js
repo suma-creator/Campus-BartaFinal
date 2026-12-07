@@ -97,7 +97,7 @@ function computeSessionalResult(input, opts = {}) {
   if (alternatives.length !== 1) {
     throw new RangeError('Exactly one of assignment or lab_report is required');
   }
-  const keys = [...SESSSIONAL_REQUIRED, alternatives[0]];
+  const keys = [...SESSIONAL_REQUIRED, alternatives[0]];
   const components = {};
   let totalCents = 0;
   for (const field of keys) {
