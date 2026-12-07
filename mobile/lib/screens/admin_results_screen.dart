@@ -104,13 +104,26 @@ class _AdminResultsScreenState extends State<AdminResultsScreen> {
       appBar: AppBar(title: const Text('Results Management'),
         actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: 'Refresh')]),
       body: Column(children: [
-        SizedBox(height: 58, child: ListView(scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          children: _filters.entries.map((entry) => Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(label: Text(entry.value), selected: _filter == entry.key,
-              onSelected: (_) { setState(() => _filter = entry.key); _load(); },
-          )).toList())),
+        SizedBox(
+          height: 58,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            children: _filters.entries.map((entry) {
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _filter == entry.key,
+                  onSelected: (_) {
+                    setState(() => _filter = entry.key);
+                    _load();
+                  },
+                ),
+              );
+            }).toList(),
+          ),
+        ),
         Expanded(child: RefreshIndicator(onRefresh: _load, child:
           _loading ? ListView(children: const [SizedBox(height: 220), Center(child: CircularProgressIndicator())]) :
           _error != null ? ListView(padding: const EdgeInsets.all(24), children: [
