@@ -199,7 +199,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
 
   Future<void> _submit() async {
     final detail = _detail;
-    if (detail == null || detail.locked || detail.componentKey == 'attendance') {
+    if (detail == null || detail.locked) {
       return;
     }
     final ok = await showDialog<bool>(
@@ -342,15 +342,21 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
                                 ),
                               ),
                             ),
-                            if (detail.componentKey == 'attendance')
+                            if (detail.componentKey == 'attendance') ...[
                               const Card(
                                 child: Padding(
                                   padding: EdgeInsets.all(12),
                                   child: Text(
-                                    'Attendance marks are calculated from recorded class attendance. They cannot be uploaded from Excel. Use the Attendance module to record Present/Absent.',
+                                    'Attendance marks (30) are calculated automatically from the Attendance module. Record every class as Present/Absent there. Excel upload is disabled for Attendance.',
                                   ),
                                 ),
-                              )
+                              ),
+                              FilledButton.icon(
+                                onPressed: _saving || _uploading ? null : _submit,
+                                icon: const Icon(Icons.lock_outline),
+                                label: const Text('Submit calculated attendance marks'),
+                              ),
+                            ]
                             else if (detail.locked)
                               const Card(
                                 child: Padding(
