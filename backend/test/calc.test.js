@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bestCtSum, attendanceResult, gradeFor, computeResult, gpa } = require('../src/calc');
+const { bestCtSum, attendanceResult, gradeFor, computeResult, computeSessionalResult, gpa } = require('../src/calc');
 
 test('249/300 is 83.00 (A+)', () => {
   // best3 = 57, attendance 27, A 85, B 80 -> 249
@@ -45,31 +45,36 @@ test('GPA weights credits and excludes F', () => {
 });
 
 
-test('sessional result totals eight components and normalizes to 100', () => {
-  const { computeSessionalResult } = require('../src/calc');
+test('sessional result totals seven components using Assignment OR Lab Report', () => {
   const r = computeSessionalResult({
-    assignment: 25,
-    lab_report: 26,
-    lab_test: 27,
-    presentation: 28,
-    attendance: 24,
-    lab_quiz: 25,
-    lab_final: 90,
-    viva: 25
+    assignment: 25, lab_test: 27, presentation: 28,
+    attendance: 24, lab_quiz: 25, lab_final: 90, viva: 25
   });
-  assert.equal(r.total, 270);
-  assert.equal(r.score, 90);
+  assert.equal(r.total, 244);
+  assert.equal(r.score, 81.33);
   assert.equal(r.grade, 'A+');
   assert.equal(r.gradePoint, 4);
+  assert.ok(!Object.hasOwn(r.components, 'lab_report'));
 });
 
-test('sessional calculation rejects missing and out-of-range components', () => {
-  const { computeSessionalResult } = require('../src/calc');
+test('sessional result accepts Lab Report instead of Assignment', () => {
+  const r = computeSessionalResult({
+    lab_report: 26, lab_test: 27, presentation: 28,
+    attendance: 24, lab_quiz: 25, lab_final: 90, viva: 25
+  });
+  assert.equal(r.total, 245);
+  assert.equal(r.score, 81.67);
+  assert.ok(!Object.hasOwn(r.components, 'assignment'));
+});
+
+test('sessional calculation rejects both alternatives, missing components and out-of-range values', () => {
   const valid = {
-    assignment: 25, lab_report: 26, lab_test: 27, presentation: 28,
+    assignment: 25, lab_test: 27, presentation: 28,
     attendance: 24, lab_quiz: 25, lab_final: 90, viva: 25
   };
+  assert.throws(() => computeSessionalResult({ ...valid, lab_report: 20 }), /Exactly one/);
+  assert.throws(() => computeSessionalResult({ ...valid, assignment: undefined }), /Exactly one/);
   assert.throws(() => computeSessionalResult({ ...valid, viva: null }), /viva is missing/);
   assert.throws(() => computeSessionalResult({ ...valid, lab_final: 121 }), /lab_final must be between/);
-  assert.throws(() => computeSessionalResult({ ...valid, assignment: -1 }), /assignment must be between/);
+  assert.throws(() => computeSessionalResult({ ...valid, assignment: 31 }), /assignment must be between/);
 });
