@@ -246,7 +246,7 @@ router.get('/users/teachers', async (req, res) => {
   const { rows } = await pool.query(
     `select id, login_id, name, email
        from users
-      where role='teacher' and status='active'
+      where role='teacher' and status='active' and deleted_at is null
         and ($1::uuid is null or department_id=$1)
       order by name, login_id`,
     [departmentId || null]
@@ -262,7 +262,7 @@ router.get('/users/students', async (req, res) => {
   const { rows } = await pool.query(
     `select id, login_id, name, email, batch
        from users
-      where role='student' and status='active' and batch=$1
+      where role='student' and status='active' and deleted_at is null and batch=$1
       order by login_id`,
     [batch.trim()]
   );
@@ -525,7 +525,7 @@ router.post('/users/:id/enrollments', async (req, res) => {
   if (!Array.isArray(courseIds) || courseIds.some((id) => typeof id !== 'string' || !uuid.test(id)) || new Set(courseIds).size !== courseIds.length) {
     throw new ApiError(400, 'course_ids must be an array of unique course UUIDs');
   }
-  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active' and deleted_at is null", [studentId]);
+  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active' and deleted_at is null and deleted_at is null", [studentId]);
   if (!student.rows[0]) throw new ApiError(404, 'Active student not found');
   if (courseIds.length) {
     const courses = await pool.query(
