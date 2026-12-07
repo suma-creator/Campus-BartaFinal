@@ -47,7 +47,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       final departmentId = department['id'].toString();
 
       final responses = await Future.wait([
-        ApiClient.get('/admin/courses?department_id=$departmentId'),
+        ApiClient.get('/admin/courses?department_id=$departmentId&include_inactive=true'),
         ApiClient.get('/admin/users/teachers?department_id=$departmentId'),
         ApiClient.get('/admin/assignments'),
         ApiClient.get('/admin/component-assignments'),
@@ -78,7 +78,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
 
   Future<void> _openForm({Map<String, dynamic>? existing}) async {
     if (_courses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('আগে Course Catalog-এ 2022–23 Batch-এর Course যোগ করুন।')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ICT Department-এর Course Catalogue থেকে কোনো Course পাওয়া যায়নি। Course Management-এ Department 'ICT' নির্বাচন করে তালিকাটি দেখুন।')));
       return;
     }
     if (_teachers.isEmpty) {
