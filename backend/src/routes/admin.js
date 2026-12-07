@@ -80,7 +80,7 @@ router.post('/assignments', async (req, res) => {
 
 // Sessional courses: Admin assigns each raw-mark component to its responsible teacher.
 const SESSIONAL_COMPONENTS = [
-  'assignment', 'lab_report', 'lab_test', 'presentation',
+  'assignment_lab_report', 'lab_test', 'presentation',
   'attendance', 'lab_quiz', 'lab_final', 'viva'
 ];
 
@@ -103,13 +103,13 @@ router.post('/component-assignments', async (req, res) => {
     throw new ApiError(400, 'A valid batch is required');
   }
   if (!Array.isArray(assignments) || assignments.length !== SESSIONAL_COMPONENTS.length) {
-    throw new ApiError(400, 'All eight sessional components must be assigned');
+    throw new ApiError(400, 'All seven sessional components must be assigned');
   }
   const keys = assignments.map((a) => a?.component_key);
   if (new Set(keys).size !== SESSIONAL_COMPONENTS.length ||
       SESSIONAL_COMPONENTS.some((key) => !keys.includes(key)) ||
       assignments.some((a) => !COURSE_UUID.test(a?.teacher_id || ''))) {
-    throw new ApiError(400, 'Assign exactly one active teacher to each sessional component');
+    throw new ApiError(400, 'Assign the same active Course Teacher to all seven sessional components');
   }
 
   const saved = await withTx(async (c) => {
@@ -119,6 +119,7 @@ router.post('/component-assignments', async (req, res) => {
     );
     if (!course.rows[0]) throw new ApiError(404, 'Active sessional course not found');
     const teacherIds = [...new Set(assignments.map((a) => a.teacher_id))];
+    if (teacherIds.length !== 1) throw new ApiError(400, 'A sessional course must have exactly one Course Teacher for all components');
     const teachers = await c.query(
       "select id from users where id=any($1::uuid[]) and role='teacher' and status='active' and department_id=$2",
       [teacherIds, course.rows[0].department_id]
