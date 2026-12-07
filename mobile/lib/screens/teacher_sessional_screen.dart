@@ -199,7 +199,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
 
   Future<void> _submit() async {
     final detail = _detail;
-    if (detail == null || detail.locked || detail.componentKey == 'attendance') {
+    if (detail == null || detail.locked) {
       return;
     }
     final ok = await showDialog<bool>(
@@ -343,11 +343,38 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
                               ),
                             ),
                             if (detail.componentKey == 'attendance')
-                              const Card(
+                              Card(
                                 child: Padding(
-                                  padding: EdgeInsets.all(12),
-                                  child: Text(
-                                    'Attendance marks are calculated from recorded class attendance. They cannot be uploaded from Excel. Use the Attendance module to record Present/Absent.',
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Attendance marks are calculated from recorded class attendance. They cannot be uploaded from Excel. Use the Attendance module to record Present/Absent.',
+                                      ),
+                                      const SizedBox(height: 10),
+                                      for (final student in detail.students)
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: 3),
+                                          child: Text(
+                                            '${student.name} (${student.loginId}) · '
+                                            '${student.attendancePresent ?? 0}/${student.attendanceHeld ?? 0} classes · '
+                                            '${student.mark == null ? 'No attendance yet' : '${student.mark!.toStringAsFixed(0)}/${detail.componentMax.toInt()} marks'}',
+                                            style: Theme.of(context).textTheme.bodySmall,
+                                          ),
+                                        ),
+                                      const SizedBox(height: 10),
+                                      if (detail.locked)
+                                        const Text('Attendance component submitted and locked.')
+                                      else
+                                        FilledButton.icon(
+                                          onPressed: _saving ? null : _submit,
+                                          icon: _saving
+                                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                              : const Icon(Icons.lock_outline),
+                                          label: Text(_saving ? 'Please wait...' : 'Submit Attendance Component'),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               )
