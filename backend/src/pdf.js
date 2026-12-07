@@ -31,6 +31,11 @@ function renderSessionalBreakdown(doc, course, y) {
   y += 12;
   doc.font('Helvetica').fontSize(8);
   for (const [key, label, max] of SESSIONAL_COMPONENTS) {
+    // Assignment and Lab Report are alternatives: show only the one configured
+    // for this course, rather than displaying the unused option as a blank row.
+    if ((key === 'assignment' || key === 'lab_report') && !Object.hasOwn(marks, key)) {
+      continue;
+    }
     const value = marks[key];
     const shown = value === null || value === undefined ? '—' : Number(value).toFixed(2);
     doc.text(label, 58, y, { width: 150, lineBreak: false });
