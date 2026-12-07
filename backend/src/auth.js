@@ -45,7 +45,7 @@ async function requireAuth(req, res, next, options = {}) {
 
   // Read the application profile and permissions from our database
   const { rows } = await pool.query(
-    `SELECT id, email, name, role, status, login_id, must_change_password
+    `SELECT id, email, name, role, status, login_id, must_change_password, deleted_at
      FROM public.users
      WHERE id = $1`,
     [authUser.id]
@@ -53,7 +53,7 @@ async function requireAuth(req, res, next, options = {}) {
 
   const user = rows[0];
 
-  if (!user || (user.status !== 'active' && !(options.allowInvited && user.status === 'invited'))) {
+  if (!user || user.deleted_at || (user.status !== 'active' && !(options.allowInvited && user.status === 'invited'))) {
     throw new ApiError(401, 'Account is not active or does not exist');
   }
 
