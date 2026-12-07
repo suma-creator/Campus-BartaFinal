@@ -114,8 +114,7 @@ class SessionalSheetDetail {
 
 class SessionalService {
   static const _max = {
-    'assignment': 30.0,
-    'lab_report': 30.0,
+    'assignment_lab_report': 30.0,
     'lab_test': 30.0,
     'presentation': 30.0,
     'attendance': 30.0,
@@ -125,8 +124,7 @@ class SessionalService {
   };
 
   static const _labels = {
-    'assignment': 'Assignment',
-    'lab_report': 'Lab Report',
+    'assignment_lab_report': 'Assignment / Lab Report',
     'lab_test': 'Lab Test',
     'presentation': 'Presentation',
     'attendance': 'Attendance',
