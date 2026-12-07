@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/api_client.dart';
 import '../services/app_localizations.dart';
 import '../theme/app_colors.dart';
+import 'admin_account_management_screen.dart';
 
 class AdminUsersScreen extends StatefulWidget {
   const AdminUsersScreen({super.key});
@@ -511,6 +512,15 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         title: Text(
           strings.translate('Manage User Accounts'),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Manage existing accounts',
+            icon: const Icon(Icons.manage_accounts_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const AdminAccountManagementScreen(),
+            )),
+          ),
+        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
