@@ -42,7 +42,7 @@ class TeacherAttendanceAssignment {
         code: json['code'].toString(),
         title: json['title'].toString(),
         role: json['role'].toString(),
-        teacherStatus: json['teacher_status']?.toString() ?? 'draft',
+        teacherStatus: json['teacher_status']?.toString() ?? (json['submitted_at'] != null ? 'submitted' : 'draft'),
       );
 }
 
@@ -78,10 +78,24 @@ class AttendanceService {
     if (data is! Map || data['sheets'] is! List) {
       throw ApiException('Unexpected assigned-course response from server.');
     }
-    return (data['sheets'] as List)
+    final theory = (data['sheets'] as List)
         .map((item) => TeacherAttendanceAssignment.fromJson(Map<String, dynamic>.from(item as Map)))
         .where((item) => item.role == 'course_teacher')
         .toList();
+    final sessionalData = await ApiClient.get('/sheets/sessional/mine');
+    if (sessionalData is! Map || sessionalData['assignments'] is! List) {
+      throw ApiException('Unexpected assigned Sessional attendance response.');
+    }
+    final sessional = (sessionalData['assignments'] as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .where((item) => item['component_key'] == 'attendance')
+        .map((item) => TeacherAttendanceAssignment.fromJson({
+          ...item,
+          'role': 'course_teacher',
+          'teacher_status': item['submitted_at'] != null ? 'submitted' : 'draft',
+        }))
+        .toList();
+    return [...theory, ...sessional];
   }
 
   static Future<List<TeacherAttendanceStudent>> loadSession({
