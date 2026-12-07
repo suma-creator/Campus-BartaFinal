@@ -56,11 +56,13 @@ class CourseResultScreen extends StatelessWidget {
           Text('Marks breakdown', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           if (isSessional)
-            ..._sessionalMax.entries.map((entry) => _MarkRow(
-              label: _sessionalLabels[entry.key]!,
-              value: course.sessionalComponents[entry.key] ?? 0,
-              max: entry.value,
-            ))
+            ..._sessionalMax.entries
+                .where((entry) => course.sessionalComponents.containsKey(entry.key))
+                .map((entry) => _MarkRow(
+                  label: _sessionalLabels[entry.key]!,
+                  value: course.sessionalComponents[entry.key]!,
+                  max: entry.value,
+                ))
           else ...[
             _MarkRow(label: 'Best 3 of CT / Assignment', value: course.ctBest3, max: 60),
             _MarkRow(label: 'Attendance', value: course.attendance.marks, max: 30,
