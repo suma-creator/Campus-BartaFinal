@@ -17,7 +17,6 @@ import 'attendance_screen.dart';
 import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
-import 'language_selection_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -234,8 +233,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 4,
