@@ -21,14 +21,17 @@ assignment_summary as (
     a.course_id,
     a.batch,
     count(*)::int as assignment_count,
-    array_agg(a.component_key order by a.component_key) as configured_components,
+    array_agg(a.component_key order by a.component_key)
+      filter (where a.component_key is not null) as configured_components,
     count(*) filter (where a.component_key in ('assignment', 'lab_report'))::int
       as alternative_assignment_count,
     count(*) filter (where a.submitted_at is not null)::int as submitted_component_count,
     count(*) filter (where a.component_key = 'assignment')::int as assignment_key_count,
     count(*) filter (where a.component_key = 'lab_report')::int as lab_report_key_count
-  from course_component_assignments a
-  group by a.course_id, a.batch
+  from result_sheets s
+  left join course_component_assignments a
+    on a.course_id = s.course_id and a.batch = s.batch
+  group by s.course_id, s.batch
 ),
 missing_fixed as (
   select
