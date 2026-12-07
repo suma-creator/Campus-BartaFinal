@@ -372,7 +372,7 @@ router.post('/sessional/:id/submit', async (req, res) => {
     }
     await audit(c, req.user.id, 'sessional.component.submit', 'course_component_assignment',
       a.id, null, { sheet_id: sheet.id, component_key: a.component_key, students: roster.length,
-        all_components_submitted: completion.rows[0].total === 8 && completion.rows[0].submitted === 8 });
+        all_components_submitted: completion.rows[0].total === 7 && completion.rows[0].submitted === 7 });
   });
   res.json({ ok: true });
 });
