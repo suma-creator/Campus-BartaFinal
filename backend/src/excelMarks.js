@@ -3,13 +3,13 @@ const { ApiError } = require('./errors');
 
 const THEORY_MAX = Object.freeze({ ct1: 20, ct2: 20, ct3: 20, ct4: 20, part_a: 105, part_b: 105 });
 const SESSIONAL_MAX = Object.freeze({
-  assignment: 30, lab_report: 30, lab_test: 30, presentation: 30,
+  assignment_lab_report: 30, lab_test: 30, presentation: 30,
   attendance: 30, lab_quiz: 30, lab_final: 120, viva: 30
 });
 const LABELS = Object.freeze({
   ct1: 'CT-1', ct2: 'CT-2', ct3: 'CT-3', ct4: 'CT-4',
   part_a: 'Final Part A', part_b: 'Final Part B',
-  assignment: 'Assignment', lab_report: 'Lab Report', lab_test: 'Lab Test',
+  assignment_lab_report: 'Assignment / Lab Report', lab_test: 'Lab Test',
   presentation: 'Presentation', attendance: 'Attendance', lab_quiz: 'Lab Quiz',
   lab_final: 'Lab Final', viva: 'Viva'
 });
