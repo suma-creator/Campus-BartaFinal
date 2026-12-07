@@ -271,7 +271,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 textInputAction:
                                     TextInputAction.next,
                                 autocorrect: false,
-                                decoration: const InputDecoration(
+                                decoration: InputDecoration(
                                   labelText: strings.isBangla ? 'ইউনিভার্সিটি আইডি / ইমেইল' : 'University ID / Email',
                                   hintText: strings.isBangla ? 'আপনার আইডি বা ইমেইল লিখুন' : 'Enter your University ID or Email',
                                   prefixIcon: Icon(
