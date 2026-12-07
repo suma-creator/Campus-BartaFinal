@@ -146,7 +146,6 @@ class AppLocalizations {
       'Choose your language': 'ভাষা নির্বাচন করুন',
       'Use the app in English': 'অ্যাপটি ইংরেজিতে ব্যবহার করুন',
       'Select your preferred language for Campus Barta.': 'Campus Barta ব্যবহারের জন্য আপনার পছন্দের ভাষা নির্বাচন করুন।',
-      "Today's classes": 'আজকের ক্লাস',
     };
     return translations[value] ?? value;
   }
