@@ -78,7 +78,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
 
   Future<void> _openForm({Map<String, dynamic>? existing}) async {
     if (_courses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ICT Department-এর Course Catalogue থেকে কোনো Course পাওয়া যায়নি। Course Management-এ Department 'ICT' নির্বাচন করে তালিকাটি দেখুন।')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("ICT Department-এর Course Catalogue থেকে কোনো Course পাওয়া যায়নি। Course Management-এ Department 'ICT' নির্বাচন করে তালিকাটি দেখুন।")));
       return;
     }
     if (_teachers.isEmpty) {
