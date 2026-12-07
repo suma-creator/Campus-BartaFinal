@@ -9,6 +9,7 @@ const { ApiError } = require('../errors');
 const { audit } = require('../audit');
 const { computeSheetResults, publishSheet } = require('../publish');
 const S = require('../sheets');
+const { validateCorrectionRequest, correctionSheetUpdate } = require('../correction');
 
 
 // Admin assigns the Course Teacher's final part; the Examiner receives the opposite part.
@@ -208,19 +209,12 @@ router.post('/sheets/:id/publish', async (req, res) => {
   res.json({ ok: true, ...out });
 });
 
-// Admin authorisation for a correction. Reopens the chosen side(s) and hides the results
-// from students until the sheet is submitted again and republished.
-router.post('/sheets/:id/correction', async (req, res) => {
-  const { component, reason } = req.body || {};
-  if (!['teacher', 'examiner', 'both'].includes(component)) throw new ApiError(400, 'component must be teacher, examiner or both');
-  if (typeof reason !== 'string' || reason.trim().length < 10) throw new ApiError(400, 'A reason of at least 10 characters is required');
+// Admin authorisation for a correction. Reopens the chosen side(s) and router.post('/sheets/:id/correction', async (req, res) => {
+  const { component, reason } = validateCorrectionRequest(req.body || {});
   await withTx(async (c) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
-    if (!['submitted', 'published'].includes(sheet.status)) throw new ApiError(409, 'Only a submitted or published sheet can be reopened');
-    const sets = [`status='correction'`, 'correction_reason=$2', 'correction_by=$3', 'correction_at=now()'];
-    if (component !== 'examiner') sets.push(`teacher_status='draft'`);
-    if (component !== 'teacher') sets.push(`examiner_status='draft'`);
-    await c.query(`update result_sheets set ${sets.join(', ')} where id=$1`, [sheet.id, reason.trim(), req.user.id]);
+    const update = correctionSheetUpdate(sheet, component);
+    await c.query(update.sql, [sheet.id, reason, req.user.id]);
     if (sheet.course_type === 'sessional') {
       await c.query(
         'update course_component_assignments set submitted_at=null where course_id=$1 and batch=$2',
@@ -228,7 +222,10 @@ router.post('/sheets/:id/correction', async (req, res) => {
       );
     }
     await audit(c, req.user.id, 'sheet.correction_authorised', 'result_sheet', sheet.id,
-      { status: sheet.status }, { component, reason: reason.trim() });
+      { status: sheet.status }, { component, reason });
+  });
+  res.json({ ok: true });
+});et.status }, { component, reason: reason.trim() });
   });
   res.json({ ok: true });
 });
