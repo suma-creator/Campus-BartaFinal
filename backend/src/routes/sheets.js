@@ -362,7 +362,7 @@ router.post('/sessional/:id/submit', async (req, res) => {
          from course_component_assignments where course_id=$1 and batch=$2`,
       [sheet.course_id, sheet.batch]
     );
-    if (completion.rows[0].total === 8 && completion.rows[0].submitted === 8) {
+    if (completion.rows[0].total === 7 && completion.rows[0].submitted === 7) {
       await c.query(
         `update result_sheets set teacher_status='submitted', examiner_status='submitted',
            teacher_submitted_at=now(), examiner_submitted_at=now(), status='submitted'
