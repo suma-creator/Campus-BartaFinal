@@ -31,12 +31,23 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       if (deptData is! Map || deptData['departments'] is! List || (deptData['departments'] as List).isEmpty) {
         throw ApiException('ICT Department পাওয়া যায়নি।');
       }
-      final department = Map<String, dynamic>.from((deptData['departments'] as List).first as Map);
+      final departments = (deptData['departments'] as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+      final department = departments.cast<Map<String, dynamic>?>().firstWhere(
+        (item) =>
+            item?['code']?.toString().toUpperCase() == 'ICT' ||
+            item?['name']?.toString().toLowerCase().contains('ict') == true,
+        orElse: () => null,
+      );
+      if (department == null) {
+        throw ApiException('ICT Department পাওয়া যায়নি।');
+      }
       final departmentId = department['id'].toString();
 
       final responses = await Future.wait([
         ApiClient.get('/admin/courses?department_id=$departmentId'),
-        ApiClient.get('/admin/users/teachers'),
+        ApiClient.get('/admin/users/teachers?department_id=$departmentId'),
         ApiClient.get('/admin/assignments'),
       ]);
       final courseData = responses[0];
