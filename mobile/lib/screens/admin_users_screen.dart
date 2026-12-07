@@ -513,12 +513,12 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           strings.translate('Manage User Accounts'),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Manage existing accounts',
-            icon: const Icon(Icons.manage_accounts_outlined),
+          TextButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => const AdminAccountManagementScreen(),
             )),
+            icon: const Icon(Icons.manage_accounts_outlined),
+            label: const Text('Manage accounts'),
           ),
         ],
       ),
