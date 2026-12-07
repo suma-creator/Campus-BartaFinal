@@ -331,8 +331,49 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     if (credentials == null) return;
 
     final recipient = credentials['email']?.trim() ?? '';
-    if (recipient.isEmpty ||
-        !RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+
+    final atIndex = recipient.indexOf('@');
+    final dotIndex = recipient.lastIndexOf('.');
+    if (atIndex <= 0 || dotIndex <= atIndex + 1 || dotIndex == recipient.length - 1 || recipient.contains(' ')) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('সঠিক Email address পাওয়া যায়নি।')),
+        );
+      }
+      return;
+    }
+
+    // queryParameters safely encodes Bangla text, spaces and line breaks once.
+    final uri = Uri(
+      scheme: 'mailto',
+      path: recipient,
+      queryParameters: {
+        'subject': 'Campus Barta Account Details',
+        'body': _accountMessage(credentials),
+      },
+    );
+
+    try {
+      final opened = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Email app খুলতে পারেনি। Copy message দিয়ে manually পাঠান।'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Email app চালু করা যায়নি। Copy message দিয়ে manually পাঠান।'),
+          ),
+        );
+      }
+    }
+  }
 
   Future<void> _openWhatsApp() async {
     final credentials = _createdCredentials;
