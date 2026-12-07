@@ -114,6 +114,15 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 
   Future<void> _loadStudents() async {
+    final batchValue = _batch.text.trim();
+    if (batchValue.isEmpty) {
+      setState(() {
+        _error = 'আগে Batch / Session লিখুন, তারপর Load students চাপুন।';
+        _students = [];
+      });
+      return;
+    }
+
     setState(() {
       _loadingStudents = true;
       _error = null;
@@ -122,7 +131,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     });
 
     try {
-      final batch = Uri.encodeQueryComponent(_batch.text.trim());
+      final batch = Uri.encodeQueryComponent(batchValue);
 
       final data = await ApiClient.get(
         '/admin/users/students?batch=$batch',
@@ -768,7 +777,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                 ),
                               ),
                             ),
-                          ] else if (!_loadingStudents)
+                          ] else if (!_loadingStudents && _error == null)
                             const Text(
                               'এই batch-এ কোনো active Student account পাওয়া যায়নি।',
                             ),
