@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
-import '../services/app_localizations.dart';
-import '../services/language_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import 'change_password_screen.dart';
