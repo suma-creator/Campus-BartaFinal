@@ -109,7 +109,7 @@ class _AdminResultsScreenState extends State<AdminResultsScreen> {
           children: _filters.entries.map((entry) => Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(label: Text(entry.value), selected: _filter == entry.key,
-              onSelected: (_) { setState(() => _filter = entry.key); _load(); }),
+              onSelected: (_) { setState(() => _filter = entry.key); _load(); },
           )).toList())),
         Expanded(child: RefreshIndicator(onRefresh: _load, child:
           _loading ? ListView(children: const [SizedBox(height: 220), Center(child: CircularProgressIndicator())]) :
@@ -246,15 +246,9 @@ class _ResultPreviewPageState extends State<_ResultPreviewPage> {
             Text(row['name'].toString() + ' • ' + row['login_id'].toString(),
               style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Wrap(spacing: 12, runSpacing: 7, children: [
-              _Metric('CT best 3', row['ct_best3'].toString() + '/60'),
-              _Metric('Attendance', row['attendance_marks'].toString() + '/30'),
-              _Metric('Part A', row['part_a'].toString() + '/105'),
-              _Metric('Part B', row['part_b'].toString() + '/105'),
-              _Metric('Total', row['total_300'].toString() + '/300'),
-              _Metric('Score', row['score_100'].toString() + '/100'),
-              _Metric('Grade', row['grade'].toString() + ' (' + row['grade_point'].toString() + ')'),
-            ]),
+            Wrap(spacing: 12, runSpacing: 7, children: row['components'] is Map
+              ? _sessionalMetrics(Map<String, dynamic>.from(row['components'] as Map), row)
+              : _theoryMetrics(row)),
           ]))),
         const SizedBox(height: 12),
         if (widget.sheet.canPublish) FilledButton.icon(
@@ -264,6 +258,35 @@ class _ResultPreviewPageState extends State<_ResultPreviewPage> {
         if (issues.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8),
           child: Text('সব issue সমাধান না হওয়া পর্যন্ত result publish করা যাবে না।', textAlign: TextAlign.center)),
       ]));
+  }
+
+  List<Widget> _theoryMetrics(Map<String, dynamic> row) => [
+    _Metric('CT best 3', '${row['ct_best3']}/60'),
+    _Metric('Attendance', '${row['attendance_marks']}/30'),
+    _Metric('Part A', '${row['part_a']}/105'),
+    _Metric('Part B', '${row['part_b']}/105'),
+    _Metric('Total', '${row['total_300']}/300'),
+    _Metric('Score', '${row['score_100']}/100'),
+    _Metric('Grade', '${row['grade']} (${row['grade_point']})'),
+  ];
+
+  List<Widget> _sessionalMetrics(Map<String, dynamic> components, Map<String, dynamic> row) {
+    const labels = {
+      'assignment': 'Assignment', 'lab_report': 'Lab report', 'lab_test': 'Lab test',
+      'presentation': 'Presentation', 'attendance': 'Attendance', 'lab_quiz': 'Lab quiz',
+      'lab_final': 'Lab final', 'viva': 'Viva',
+    };
+    const maxMarks = {
+      'assignment': 30, 'lab_report': 30, 'lab_test': 30, 'presentation': 30,
+      'attendance': 30, 'lab_quiz': 30, 'lab_final': 120, 'viva': 30,
+    };
+    return [
+      for (final entry in labels.entries)
+        _Metric(entry.value, '${components[entry.key] ?? 0}/${maxMarks[entry.key]}'),
+      _Metric('Total', '${row['total_300']}/300'),
+      _Metric('Score', '${row['score_100']}/100'),
+      _Metric('Grade', '${row['grade']} (${row['grade_point']})'),
+    ];
   }
 }
 
