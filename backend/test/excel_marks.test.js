@@ -17,11 +17,10 @@ test('Theory Examiner receives only the assigned final-part column', () => {
   );
 });
 
-test('Sessional template contains only the assigned component', () => {
-  assert.deepEqual(
-    columnsFor('sessional', { component_key: 'lab_final' }),
-    ['lab_final']
-  );
+test('Sessional template contains only the assigned component, including either elective', () => {
+  assert.deepEqual(columnsFor('sessional', { component_key: 'lab_final' }), ['lab_final']);
+  assert.deepEqual(columnsFor('sessional', { component_key: 'assignment' }), ['assignment']);
+  assert.deepEqual(columnsFor('sessional', { component_key: 'lab_report' }), ['lab_report']);
 });
 
 test('Attendance cannot be uploaded through an Excel template', () => {
