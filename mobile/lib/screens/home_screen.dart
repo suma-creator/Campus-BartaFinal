@@ -1390,11 +1390,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               const Spacer(),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.dark_mode_outlined),
-                title: Text(_tr(context, 'Change theme')),
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(_tr(context, 'Settings')),
                 onTap: () {
                   Navigator.pop(context);
-                  widget.onTheme();
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               ListTile(
@@ -1545,7 +1545,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 _StudentActionTile(
                   icon: Icons.settings_outlined,
                   label: _tr(context, 'Settings'),
-                  onTap: widget.onTheme,
+                  onTap: () => _openSettings(context, widget.user, widget.onLogout),
                 ),
               ],
             ),
