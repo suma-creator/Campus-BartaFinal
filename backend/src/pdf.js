@@ -21,25 +21,29 @@ const SESSIONAL_COMPONENTS = [
   ['viva', 'Viva', 30]
 ];
 
+function sessionalBreakdown(course) {
+  const marks = course && course.marks && course.marks.components;
+  if (!course || course.course_type !== 'sessional' || !marks) return [];
+  return SESSIONAL_COMPONENTS
+    .filter(([key]) => !['assignment', 'lab_report'].includes(key) || Object.hasOwn(marks, key))
+    .map(([key, label, max]) => ({
+      key, label, max, value: marks[key] ?? null
+    }));
+}
+
 function renderSessionalBreakdown(doc, course, y) {
-  const marks = course.marks && course.marks.components;
-  if (course.course_type !== 'sessional' || !marks) return y;
+  const rows = sessionalBreakdown(course);
+  if (!rows.length) return y;
 
   if (y > 690) { doc.addPage(); y = 40; }
   doc.font('Helvetica-Bold').fontSize(8)
     .text(`  Sessional components — ${course.code}`, 48, y);
   y += 12;
   doc.font('Helvetica').fontSize(8);
-  for (const [key, label, max] of SESSIONAL_COMPONENTS) {
-    // Assignment and Lab Report are alternatives: show only the one configured
-    // for this course, rather than displaying the unused option as a blank row.
-    if ((key === 'assignment' || key === 'lab_report') && !Object.hasOwn(marks, key)) {
-      continue;
-    }
-    const value = marks[key];
-    const shown = value === null || value === undefined ? '—' : Number(value).toFixed(2);
-    doc.text(label, 58, y, { width: 150, lineBreak: false });
-    doc.text(`${shown} / ${max}`, 210, y, { width: 80, align: 'right', lineBreak: false });
+  for (const row of rows) {
+    const shown = row.value === null ? '—' : Number(row.value).toFixed(2);
+    doc.text(row.label, 58, y, { width: 150, lineBreak: false });
+    doc.text(`${shown} / ${row.max}`, 210, y, { width: 80, align: 'right', lineBreak: false });
     y += 11;
     if (y > 740) { doc.addPage(); y = 40; }
   }
@@ -93,4 +97,4 @@ function renderMarksheet(out, { student, semester, serial }) {
   doc.end();
 }
 
-module.exports = { renderMarksheet, SESSIONAL_COMPONENTS };
+module.exports = { renderMarksheet, SESSIONAL_COMPONENTS, sessionalBreakdown };
