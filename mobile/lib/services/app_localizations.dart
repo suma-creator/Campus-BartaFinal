@@ -10,6 +10,18 @@ class AppLocalizations {
   /// Translates screen text while keeping English as the fallback.
   String translate(String value) {
     if (!isBangla) return value;
+    if (value.endsWith(' module is not connected yet.')) {
+      return '${value.replaceFirst(' module is not connected yet.', '')} মডিউলটি এখনো যুক্ত করা হয়নি।';
+    }
+    if (value.endsWith(' module will be connected to the backend next.')) {
+      return '${value.replaceFirst(' module will be connected to the backend next.', '')} মডিউলটি পরবর্তী ধাপে ব্যাকএন্ডের সঙ্গে যুক্ত করা হবে।';
+    }
+    if (value.endsWith(' will be available in a future update.')) {
+      return '${value.replaceFirst(' will be available in a future update.', '')} ভবিষ্যৎ আপডেটে যুক্ত হবে।';
+    }
+    if (value.endsWith(' is not connected yet.')) {
+      return '${value.replaceFirst(' is not connected yet.', '')} এখনো যুক্ত করা হয়নি।';
+    }
     const translations = <String, String>{
       'Home': 'হোম',
       'Dashboard': 'ড্যাশবোর্ড',
@@ -122,6 +134,28 @@ class AppLocalizations {
       'First time here? Set your password': 'প্রথমবার? আপনার পাসওয়ার্ড সেট করুন',
       'Your campus, connected.': 'আপনার ক্যাম্পাস, এখন আরও কাছে।',
       'Chandpur Science and Technology University': 'চাঁদপুর বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়',
+      'My profile': 'আমার প্রোফাইল',
+      'Audit log': 'অডিট লগ',
+      'Track who changed academic records': 'একাডেমিক রেকর্ডে কে পরিবর্তন করেছেন তা দেখুন',
+      'Content': 'কনটেন্ট',
+      'Question Bank': 'প্রশ্নব্যাংক',
+      'Clubs': 'ক্লাবসমূহ',
+      'My classes': 'আমার ক্লাস',
+      'Sessional Marks': 'সেশনাল নম্বর',
+      'Marks Upload': 'নম্বর আপলোড',
+      'Profile': 'প্রোফাইল',
+      'Account': 'অ্যাকাউন্ট',
+      'Preferences': 'পছন্দসমূহ',
+      'Continue': 'চালিয়ে যান',
+      'Choose your language': 'ভাষা নির্বাচন করুন',
+      'Use the app in English': 'অ্যাপটি ইংরেজিতে ব্যবহার করুন',
+      'Select your preferred language for Campus Barta.': 'Campus Barta ব্যবহারের জন্য আপনার পছন্দের ভাষা নির্বাচন করুন।',
+      'Your teaching space': 'আপনার পাঠদানের জায়গা',
+      'Assigned courses': 'নির্ধারিত কোর্স',
+      'Take attendance': 'উপস্থিতি নিন',
+      'Today's classes': 'আজকের ক্লাস',
+      'Welcome': 'স্বাগতম',
+      'No teachers found': 'কোনো শিক্ষক পাওয়া যায়নি',
     };
     return translations[value] ?? value;
   }
