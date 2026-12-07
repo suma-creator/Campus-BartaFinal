@@ -79,34 +79,31 @@ function gpa(courses) {
 
 
 const SESSIONAL_MAX = Object.freeze({
-  assignment: 30,
-  lab_report: 30,
-  lab_test: 30,
-  presentation: 30,
-  attendance: 30,
-  lab_quiz: 30,
-  lab_final: 120,
-  viva: 30
+  assignment: 30, lab_report: 30, lab_test: 30, presentation: 30,
+  attendance: 30, lab_quiz: 30, lab_final: 120, viva: 30
 });
+const SESSIONAL_REQUIRED = Object.freeze([
+  'lab_test', 'presentation', 'attendance', 'lab_quiz', 'lab_final', 'viva'
+]);
 
 /**
- * Sessional courses use eight raw components totaling 300 marks.
- * The final score is normalized to 100 before applying the grading scale.
- * Missing components are rejected; zero is a valid entered mark.
+ * Sessional courses have seven components: Assignment OR Lab Report, plus
+ * the six required components. The maximum is 300 marks.
  */
 function computeSessionalResult(input, opts = {}) {
-  if (!input || typeof input !== 'object') {
-    throw new RangeError('Sessional marks are required');
+  if (!input || typeof input !== 'object') throw new RangeError('Sessional marks are required');
+  const alternatives = ['assignment', 'lab_report'].filter((key) =>
+    input[key] !== null && input[key] !== undefined && input[key] !== '');
+  if (alternatives.length !== 1) {
+    throw new RangeError('Exactly one of assignment or lab_report is required');
   }
-
+  const keys = [...SESSSIONAL_REQUIRED, alternatives[0]];
   const components = {};
   let totalCents = 0;
-
-  for (const [field, max] of Object.entries(SESSIONAL_MAX)) {
+  for (const field of keys) {
+    const max = SESSIONAL_MAX[field];
     const value = input[field];
-    if (value === null || value === undefined || value === '') {
-      throw new RangeError(`${field} is missing`);
-    }
+    if (value === null || value === undefined || value === '') throw new RangeError(`${field} is missing`);
     const number = Number(value);
     if (!Number.isFinite(number) || number < 0 || number > max ||
         Math.round(number * 100) !== number * 100) {
@@ -115,21 +112,10 @@ function computeSessionalResult(input, opts = {}) {
     components[field] = number;
     totalCents += cents(number);
   }
-
-  const maxCents = Object.values(SESSIONAL_MAX).reduce((sum, max) => sum + cents(max), 0);
-  if (totalCents > maxCents) throw new RangeError('Sessional total exceeds 300');
-
   const total = totalCents / 100;
   const score = Math.round(totalCents / 3) / 100;
   const grade = gradeFor(score, opts.gradingScale);
-
-  return {
-    components,
-    total,
-    score,
-    grade: grade.grade,
-    gradePoint: grade.point
-  };
+  return { components, total, score, grade: grade.grade, gradePoint: grade.point };
 }
 
 module.exports = { bestCtSum, attendanceResult, gradeFor, computeResult, computeSessionalResult, SESSIONAL_MAX, gpa, DEFAULT_GRADING, DEFAULT_ATTENDANCE };
