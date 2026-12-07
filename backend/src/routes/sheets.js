@@ -356,6 +356,23 @@ router.post('/sessional/:id/submit', async (req, res) => {
     const missing = roster.filter((student) => !present.has(student.id))
       .map((student) => ({ login_id: student.login_id, problem: `${a.component_key} mark missing` }));
     if (missing.length) throw new ApiError(422, 'Cannot submit: component marks are incomplete', missing.slice(0, 50));
+    // Refuse legacy/misconfigured sheets before locking a component. In particular,
+    // old sheets may contain BOTH Assignment and Lab Report rows (8 assignments).
+    // Do not guess which alternative is authoritative or strand a teacher after submit.
+    const configured = await c.query(
+      `select component_key from course_component_assignments
+        where course_id=$1 and batch=$2`,
+      [sheet.course_id, sheet.batch]
+    );
+    const configuredKeys = configured.rows.map((row) => row.component_key);
+    const requiredKeys = ['lab_test', 'presentation', 'attendance', 'lab_quiz', 'lab_final', 'viva'];
+    const alternativeKeys = ['assignment', 'lab_report'];
+    const alternativeCount = alternativeKeys.filter((key) => configuredKeys.includes(key)).length;
+    if (configuredKeys.length !== 7 || alternativeCount !== 1 ||
+        requiredKeys.some((key) => !configuredKeys.includes(key))) {
+      throw new ApiError(409,
+        'Sessional component setup needs Admin review: configure six required components and exactly one of Assignment or Lab Report before submitting. Existing marks have not been changed.');
+    }
     await c.query('update course_component_assignments set submitted_at=now() where id=$1', [a.id]);
     const completion = await c.query(
       `select count(*)::int as total, count(*) filter (where submitted_at is not null)::int as submitted
