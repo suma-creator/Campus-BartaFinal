@@ -69,7 +69,8 @@ create table if not exists sessional_marks (
 );
 
 alter table sessional_marks
-  drop constraint if exists sessional_marks_component_key_check;
+  drop constraint if exists sessional_marks_component_key_check,
+  drop constraint if exists sessional_marks_mark_check;
 
 alter table sessional_marks
   add constraint sessional_marks_component_key_check
@@ -77,6 +78,17 @@ alter table sessional_marks
     'assignment_lab_report', 'lab_test', 'presentation',
     'attendance', 'lab_quiz', 'lab_final', 'viva'
   ));
+
+alter table sessional_marks
+  add constraint sessional_marks_mark_check check (
+    (component_key = 'assignment_lab_report' and mark between 0 and 30) or
+    (component_key = 'lab_test' and mark between 0 and 30) or
+    (component_key = 'presentation' and mark between 0 and 30) or
+    (component_key = 'attendance' and mark between 0 and 30) or
+    (component_key = 'lab_quiz' and mark between 0 and 30) or
+    (component_key = 'lab_final' and mark between 0 and 120) or
+    (component_key = 'viva' and mark between 0 and 30)
+  );
 
 create index if not exists sessional_marks_sheet_idx
   on sessional_marks (sheet_id, component_key);
