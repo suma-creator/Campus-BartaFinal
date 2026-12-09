@@ -296,8 +296,8 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                     );
                     return Card(child: ListTile(
                       leading: const Icon(Icons.science_outlined),
-                      title: Text('\${course['code']} · \${course['title']}'),
-                      subtitle: Text('Sessional · একক Course Teacher: \${assigned['teacher_name'] ?? 'Not assigned'}'),
+                      title: Text('${course['code']} · ${course['title']}'),
+                      subtitle: Text('Sessional · একক Course Teacher: ${assigned['teacher_name'] ?? 'Not assigned'}'),
                       trailing: IconButton(
                         icon: const Icon(Icons.edit_outlined),
                         onPressed: _saving ? null : () => _openForm(existing: {
