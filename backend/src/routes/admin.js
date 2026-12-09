@@ -455,7 +455,8 @@ router.post('/users/:id/status', async (req, res) => {
     if (!account || !['student', 'teacher'].includes(account.role)) {
       throw new ApiError(404, 'Student or teacher account not found');
     }
-    if (account.deleted_at) throw new ApiError(409, 'Deleted accounts must be restored before changing status');\n    if (account.status === status) {
+    if (account.deleted_at) throw new ApiError(409, 'Deleted accounts must be restored before changing status');
+    if (account.status === status) {
       return { ...account, unchanged: true };
     }
     const result = await client.query(
