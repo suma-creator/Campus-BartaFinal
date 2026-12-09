@@ -287,12 +287,26 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _saving ? null : () => _openForm(existing: a)),
                     ),
                   )),
-                  ..._componentAssignments.where((a) => a['component_key'] == 'assignment_lab_report').map((a) => Card(child: ListTile(
-                    leading: const Icon(Icons.science_outlined),
-                    title: Text('${a['code']} · ${a['title']}'),
-                    subtitle: Text('Sessional · একক Course Teacher: ${a['teacher_name'] ?? 'Not assigned'}'),
-                    trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _saving ? null : () => _openForm(existing: {'course_id': a['course_id'], 'course_teacher_id': a['teacher_id']})),
-                  ))),
+                  ..._courses.where((course) =>
+                    course['course_type'] == 'sessional' &&
+                    _componentAssignments.any((a) => a['course_id'].toString() == course['id'].toString())
+                  ).map((course) {
+                    final assigned = _componentAssignments.firstWhere(
+                      (a) => a['course_id'].toString() == course['id'].toString(),
+                    );
+                    return Card(child: ListTile(
+                      leading: const Icon(Icons.science_outlined),
+                      title: Text('\${course['code']} · \${course['title']}'),
+                      subtitle: Text('Sessional · একক Course Teacher: \${assigned['teacher_name'] ?? 'Not assigned'}'),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: _saving ? null : () => _openForm(existing: {
+                          'course_id': course['id'],
+                          'course_teacher_id': assigned['teacher_id'],
+                        }),
+                      ),
+                    ));
+                  }),
                 ],
               ),
             ),
