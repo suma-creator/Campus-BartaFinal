@@ -93,10 +93,6 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     String? examinerId = existing?['examiner_id']?.toString();
     final selectedExistingCourse = _courses.firstWhere((c) => c['id'].toString() == courseId, orElse: () => <String, dynamic>{});
     final initiallySessional = selectedExistingCourse['course_type'] == 'sessional';
-    if (initiallySessional && courseTeacherId == null) {
-      final matches = _componentAssignments.where((a) => a['course_id'].toString() == courseId && a['batch'].toString() == '2022-23');
-      if (matches.isNotEmpty) courseTeacherId = matches.first['teacher_id']?.toString();
-    }
     if (!initiallySessional && examinerId == null && _teachers.length > 1) {
       examinerId = _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
     }
