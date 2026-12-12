@@ -166,24 +166,6 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     );
   }
 
-  Future<void> _saveSessional(String courseId, String teacherId) async {
-    setState(() { _saving = true; _error = null; });
-    try {
-      const keys = ['assignment_lab_report','lab_test','presentation','attendance','lab_quiz','lab_final','viva'];
-      await ApiClient.post('/admin/component-assignments', body: {
-        'course_id': courseId, 'batch': '2022-23',
-        'assignments': keys.map((key) => {'component_key': key, 'teacher_id': teacherId}).toList(),
-      });
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('একজন Course Teacher সাতটি Sessional component-এর জন্য assign হয়েছেন।')));
-      await _load();
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
   Future<void> _save(String courseId, String courseTeacherId, String partAId, String partBId) async {
     setState(() { _saving = true; _error = null; });
     try {
