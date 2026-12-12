@@ -152,10 +152,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   );
 
   Widget _studentView() {
-    final held = _studentCourses.fold<int>(0, (sum, c) => sum + c.held);
-    final present = _studentCourses.fold<int>(0, (sum, c) => sum + c.present);
-    final absent = held - present;
-    final percent = held == 0 ? 0.0 : present * 100 / held;
     final theme = Theme.of(context);
     if (_studentCourses.isEmpty) {
       return ListView(
@@ -166,32 +162,27 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         ],
       );
     }
+
+    // Attendance is summarized independently for each semester. Each course remains
+    // visible below its semester summary, while the semester percentage is weighted
+    // by the actual number of classes held in all courses of that semester.
+    final coursesBySemester = <int, List<StudentAttendanceCourse>>{};
+    for (final course in _studentCourses) {
+      coursesBySemester.putIfAbsent(course.semesterNo, () => []).add(course);
+    }
+    final semesterNumbers = coursesBySemester.keys.toList()..sort();
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16),
       children: [
-        Card(child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text('${percent.toStringAsFixed(0)}%',
-                style: theme.textTheme.headlineLarge?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w800))),
-              const Icon(Icons.fact_check_outlined, size: 34, color: AppColors.primary),
-            ]),
-            const SizedBox(height: 12),
-            Row(children: [
-              _SummaryValue(label: 'Held', value: held.toString()),
-              _SummaryValue(label: 'Present', value: present.toString()),
-              _SummaryValue(label: 'Absent', value: absent.toString()),
-            ]),
-            const SizedBox(height: 8),
-            Text(strings.translate('Overall attendance across your enrolled courses'),
-              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray)),
-          ]),
-        )),
-        const SizedBox(height: 18),
-        Text(strings.translate('Course-wise attendance'), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-        const SizedBox(height: 8),
-        for (final course in _studentCourses) _CourseAttendanceCard(course: course),
+        Text(strings.translate('Semester-wise attendance'),
+          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        for (final semesterNo in semesterNumbers)
+          _SemesterAttendanceSection(
+            semesterNo: semesterNo,
+            courses: coursesBySemester[semesterNo]!,
+          ),
         const SizedBox(height: 10),
         Text(strings.translate('View only. Attendance is recorded by your assigned course teachers.'),
           textAlign: TextAlign.center, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray)),
@@ -324,6 +315,76 @@ class _SummaryValue extends StatelessWidget {
       Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppColors.gray)),
     ],
   ));
+}
+
+
+class _SemesterAttendanceSection extends StatelessWidget {
+  final int semesterNo;
+  final List<StudentAttendanceCourse> courses;
+
+  const _SemesterAttendanceSection({
+    required this.semesterNo,
+    required this.courses,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final held = courses.fold<int>(0, (sum, course) => sum + course.held);
+    final present = courses.fold<int>(0, (sum, course) => sum + course.present);
+    final absent = held - present;
+    final percent = held == 0 ? 0.0 : present * 100 / held;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${strings.translate('Semester')} $semesterNo',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('${percent.toStringAsFixed(2)}%',
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
+                          )),
+                      ),
+                      const Icon(Icons.fact_check_outlined, size: 30, color: AppColors.primary),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _SummaryValue(label: strings.translate('Held'), value: held.toString()),
+                      _SummaryValue(label: strings.translate('Present'), value: present.toString()),
+                      _SummaryValue(label: strings.translate('Absent'), value: absent.toString()),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    strings.translate('Calculated from all courses in this semester'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final course in courses) _CourseAttendanceCard(course: course),
+        ],
+      ),
+    );
+  }
 }
 
 class _CourseAttendanceCard extends StatelessWidget {
