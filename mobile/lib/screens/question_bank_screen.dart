@@ -284,7 +284,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                                 style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray)),
                               const SizedBox(height: 10),
                               Row(children: [
-                                if (item['status'] == 'approved' || item['uploaded_by'] == null)
+                                if (item['status'] == 'approved')
                                   OutlinedButton.icon(onPressed: () => _download(item), icon: const Icon(Icons.download), label: Text(_label('Open / Download', 'খুলুন / ডাউনলোড'))),
                                 if (_canReview && pending) ...[
                                   const Spacer(),
