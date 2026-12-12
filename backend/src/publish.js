@@ -62,8 +62,9 @@ async function computeSessionalSheetResults(c, sheet) {
 
 /** Freezes the calculated results into `results` and marks the sheet published. */
 async function publishSheet(c, sheet, adminId) {
-  if (sheet.status !== 'submitted' || sheet.teacher_status !== 'submitted' || sheet.examiner_status !== 'submitted') {
-    throw new ApiError(409, 'Only a fully submitted sheet can be published');
+  if (sheet.status !== 'submitted' || sheet.teacher_status !== 'submitted' ||
+      sheet.part_a_status !== 'submitted' || sheet.part_b_status !== 'submitted') {
+    throw new ApiError(409, 'Course Teacher, Part A and Part B must all submit before publishing');
   }
   const { results, issues } = await computeSheetResults(c, sheet);
   if (issues.length) throw new ApiError(422, 'Sheet has incomplete data', issues.slice(0, 50));
