@@ -17,6 +17,7 @@ import 'attendance_screen.dart';
 import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
+import 'notices_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -378,7 +379,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       title: Text(_tr(context, 'Notices')),
                       onTap: () {
                         Navigator.pop(context);
-                        _showModuleMessage('Notices');
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticesScreen(userRole: 'admin')));
                       },
                     ),
                   ],
@@ -464,6 +465,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminCoursesScreen()));
                     } else if (feature.label == 'Assignments') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAssignmentsScreen()));
+                    } else if (feature.label == 'Notices') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticesScreen(userRole: 'admin')));
                     } else {
                       _showModuleMessage(feature.label);
                     }
@@ -752,7 +755,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
         break;
       case 3:
         setState(() => _selectedTab = 0);
-        _showComingSoon('Notices');
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticesScreen(userRole: 'student')));
         break;
       case 4:
         setState(() => _selectedTab = 0);
