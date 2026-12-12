@@ -25,8 +25,8 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       _assignments = await TheoryMarksService.loadAssignments();
-      if (!_assignments.any((item) => item.id == _selectedId)) {
-        _selectedId = _assignments.isEmpty ? null : _assignments.first.id;
+      if (!_assignments.any((item) => item.taskKey == _selectedId)) {
+        _selectedId = _assignments.isEmpty ? null : _assignments.first.taskKey;
       }
       if (_selectedId != null) {
         await _loadSheet(showLoader: false);
@@ -41,11 +41,12 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
   }
 
   Future<void> _loadSheet({bool showLoader = true}) async {
-    final id = _selectedId;
-    if (id == null) return;
+    final taskKey = _selectedId;
+    if (taskKey == null) return;
+    final assignment = _assignments.firstWhere((item) => item.taskKey == taskKey);
     if (showLoader) setState(() { _loading = true; _error = null; });
     try {
-      final detail = await TheoryMarksService.loadSheet(id);
+      final detail = await TheoryMarksService.loadSheet(assignment);
       if (mounted) setState(() => _detail = detail);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -59,7 +60,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     if (detail == null || detail.locked) return;
     setState(() => _downloading = true);
     try {
-      await ExcelMarksService.downloadTemplate(detail.id);
+      await ExcelMarksService.downloadTemplate(detail.id, part: detail.role == 'final_part_teacher' ? detail.finalPart : null);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
@@ -81,6 +82,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
       if (bytes == null || bytes.isEmpty) throw Exception('Could not read the selected file.');
       final preview = await ExcelMarksService.preview(
         sheetId: detail.id, bytes: bytes, filename: file.name,
+        part: detail.role == 'final_part_teacher' ? detail.finalPart : null,
       );
       if (!mounted) return;
       final columns = (preview['columns'] as List? ?? const [])
@@ -121,7 +123,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
   Future<void> _submit() async {
     final detail = _detail;
     if (detail == null || detail.locked) return;
-    final role = detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner';
+    final role = detail.role == 'course_teacher' ? 'Course Teacher (CT)' : 'Final Part ${detail.finalPart} Teacher';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -136,7 +138,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     if (confirmed != true) return;
     setState(() => _saving = true);
     try {
-      await TheoryMarksService.submit(detail.id);
+      await TheoryMarksService.submit(detail);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Marks submitted and locked.')));
       await _loadAssignments();
@@ -182,8 +184,8 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                             isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Assigned theory course', border: OutlineInputBorder()),
                             items: _assignments.map((item) => DropdownMenuItem(
-                              value: item.id,
-                              child: Text('${item.code} • ${item.role == 'course_teacher' ? 'Course Teacher' : 'Examiner'} (${item.batch})', overflow: TextOverflow.ellipsis),
+                              value: item.taskKey,
+                              child: Text('${item.code} • ${item.role == 'course_teacher' ? 'Course Teacher · CT' : 'Final Part ${item.finalPart}'} (${item.batch})', overflow: TextOverflow.ellipsis),
                             )).toList(),
                             onChanged: (value) {
                               if (value == null) return;
@@ -201,8 +203,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                                 Text(detail.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                                 Wrap(spacing: 8, children: [
                                   Chip(label: Text('Batch ${detail.batch}')),
-                                  Chip(label: Text(detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner')),
-                                  Chip(label: Text('Final ${detail.finalPart}')),
+                                  Chip(label: Text(detail.role == 'course_teacher' ? 'Course Teacher · CT' : 'Assigned Part ${detail.finalPart}')), 
                                   Chip(label: Text(detail.locked ? 'Locked' : 'Draft')),
                                 ]),
                               ]),
