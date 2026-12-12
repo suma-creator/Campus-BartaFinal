@@ -129,13 +129,13 @@ router.get('/final-parts/:id', async (req, res) => {
     'select id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
     [sheet.course_id, sheet.batch, req.user.id, part]
   );
-  if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
+  if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part  ${finalPart}`);
   const roster = await S.loadRoster(pool, sheet);
   const field = `part_${part.toLowerCase()}`;
   const marks = new Map((await pool.query(
     `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
   )).rows.map((row) => [row.student_id, row[field]]));
-  const status = sheet[`part_${part.toLowerCase()}_status`];
+  const status = sheet[`part_${finalPart.toLowerCase()}_status`];
   res.json({
     sheet: { id: sheet.id, batch: sheet.batch, part, status, locked: status !== 'draft',
       course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit } },
@@ -515,7 +515,7 @@ function receiveExcel(req, res, next) {
   });
 }
 
-async function getExcelAssignment(sheet, userId, componentKey) {
+async function getExcelAssignment(sheet, userId, componentKey, part) {
   if (sheet.course_type === 'sessional') {
     if (!componentKey || !Object.prototype.hasOwnProperty.call(SESSIONAL_MAX, componentKey)) throw new ApiError(400, 'A valid component_key is required for sessional Excel');
     const { rows } = await pool.query(
@@ -526,6 +526,16 @@ async function getExcelAssignment(sheet, userId, componentKey) {
     if (!rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
     if (rows[0].submitted_at || sheet.status !== 'draft') throw new ApiError(409, LOCKED_MSG);
     return { ...rows[0], role: 'sessional_teacher' };
+  }
+  const finalPart = String(part || '').toUpperCase();
+  if (finalPart === 'A' || finalPart === 'B') {
+    const { rows } = await pool.query(
+      'select part, teacher_id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+      [sheet.course_id, sheet.batch, userId, finalPart]
+    );
+    if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
+    if (sheet[`part_${part.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return { role: 'final_part_teacher', final_part: finalPart };
   }
   const assignment = await S.assignedAssignment(pool, sheet, userId);
   const status = assignment.role === 'course_teacher' ? sheet.teacher_status : sheet.examiner_status;
@@ -542,7 +552,7 @@ function excelFilename(sheet, assignment) {
 // Download the exact template for the logged-in teacher's current assignment.
 router.get('/:id/excel-template', async (req, res) => {
   const sheet = await S.getSheet(pool, req.params.id);
-  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key, req.query.part);
   const roster = await S.loadRoster(pool, sheet);
   if (!roster.length) throw new ApiError(400, 'No students are enrolled in this course and batch');
   const { workbook } = await createTemplate({ sheet, roster, assignment });
