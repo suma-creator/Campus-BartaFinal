@@ -8,6 +8,7 @@ const { pool, withTx } = require('../db');
 const { ApiError } = require('../errors');
 const { audit } = require('../audit');
 const { computeSheetResults, publishSheet } = require('../publish');
+const { correctionStatusColumns } = require('../correction');
 const S = require('../sheets');
 
 
@@ -84,6 +85,23 @@ router.post('/assignments', async (req, res) => {
  * Course Teacher remains responsible for CT marks/attendance; Part A and B
  * ownership is stored separately and can point to the same teacher.
  */
+// Distinct academic batches used by active students or existing result sheets.
+router.get('/batches', async (req, res) => {
+  const { rows } = await pool.query(
+    `select batch
+       from (
+         select batch from users
+          where role='student' and status='active' and deleted_at is null
+            and batch is not null and btrim(batch) <> ''
+         union
+         select batch from result_sheets
+          where batch is not null and btrim(batch) <> ''
+       ) available_batches
+      order by batch desc`
+  );
+  res.json({ batches: rows.map((row) => row.batch) });
+});
+
 router.get('/final-part-assignments', async (req, res) => {
   const { rows } = await pool.query(
     `select s.course_id, s.batch, c.code, c.title,
@@ -326,9 +344,7 @@ router.post('/sheets/:id/correction', async (req, res) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     if (!['submitted', 'published'].includes(sheet.status)) throw new ApiError(409, 'Only a submitted or published sheet can be reopened');
     const sets = [`status='correction'`, 'correction_reason=$2', 'correction_by=$3', 'correction_at=now()'];
-    if (component === 'teacher' || component === 'both' || component === 'all') sets.push(`teacher_status='draft'`);
-    if (component === 'part_a' || component === 'both' || component === 'all') sets.push(`part_a_status='draft'`);
-    if (component === 'part_b' || component === 'both' || component === 'all') sets.push(`part_b_status='draft'`);
+    for (const column of correctionStatusColumns(component)) sets.push(`${column}='draft'`);
     await c.query(`update result_sheets set ${sets.join(', ')} where id=$1`, [sheet.id, reason.trim(), req.user.id]);
     if (sheet.course_type === 'sessional') {
       await c.query(
