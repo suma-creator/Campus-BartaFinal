@@ -8,6 +8,7 @@ const { pool, withTx } = require('../db');
 const { ApiError } = require('../errors');
 const { audit } = require('../audit');
 const { computeSheetResults, publishSheet } = require('../publish');
+const { correctionStatusColumns } = require('../correction');
 const S = require('../sheets');
 
 
@@ -343,9 +344,7 @@ router.post('/sheets/:id/correction', async (req, res) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     if (!['submitted', 'published'].includes(sheet.status)) throw new ApiError(409, 'Only a submitted or published sheet can be reopened');
     const sets = [`status='correction'`, 'correction_reason=$2', 'correction_by=$3', 'correction_at=now()'];
-    if (component === 'teacher' || component === 'both' || component === 'all') sets.push(`teacher_status='draft'`);
-    if (component === 'part_a' || component === 'both' || component === 'all') sets.push(`part_a_status='draft'`);
-    if (component === 'part_b' || component === 'both' || component === 'all') sets.push(`part_b_status='draft'`);
+    for (const column of correctionStatusColumns(component)) sets.push(`${column}='draft'`);
     await c.query(`update result_sheets set ${sets.join(', ')} where id=$1`, [sheet.id, reason.trim(), req.user.id]);
     if (sheet.course_type === 'sessional') {
       await c.query(
