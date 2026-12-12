@@ -70,6 +70,7 @@ router.get('/', async (req, res) => {
   const values = [req.user.id, req.user.role, req.user.batch || null];
   const clauses = [
     `($2='admin' or (r.status='approved') or
+      (r.uploaded_by=$1 and r.status='pending') or
       ($2='teacher' and r.status='pending' and (
         exists(select 1 from course_assignments a where a.teacher_id=$1 and a.course_id=r.course_id and a.role='course_teacher' and (r.batch is null or a.batch=r.batch))
         or exists(select 1 from course_final_part_assignments a where a.teacher_id=$1 and a.course_id=r.course_id and (r.batch is null or a.batch=r.batch))
@@ -99,7 +100,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
   if (!file) throw new ApiError(400, 'Choose a PDF, JPG, or PNG file');
   const { title, resource_type: resourceType, course_id: courseId, batch, academic_year: year, share_permission: sharePermission } = req.body || {};
   const validation = validateResourceUpload({
-    title, resourceType, mimeType: file.mimetype, size: file.size, sharePermission
+    title, resourceType, mimeType: file.mimetype, size: file.size, sharePermission, buffer: file.buffer
   });
   if (validation) throw new ApiError(400, validation);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(courseId || '')) {
@@ -109,11 +110,18 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     'select id, department_id from courses where id=$1 and is_active=true', [courseId]
   )).rows[0];
   if (!course) throw new ApiError(404, 'Course not found');
+  if (req.user.role === 'student') {
+    const enrolled = await pool.query(
+      'select 1 from enrollments where student_id=$1 and course_id=$2 limit 1',
+      [req.user.id, courseId]
+    );
+    if (!enrolled.rows[0]) throw new ApiError(403, 'You can only upload resources for courses you are enrolled in');
+  }
   if (req.user.departmentId && course.department_id !== req.user.departmentId) {
     throw new ApiError(403, 'You can only upload resources for your department');
   }
   const targetBatch = req.user.role === 'student' ? req.user.batch : (batch?.trim() || null);
-  if (req.user.role === 'teacher' && targetBatch && !(await teacherCanReview(req.user.id, courseId, targetBatch))) {
+  if (req.user.role === 'teacher' && !(await teacherCanReview(req.user.id, courseId, targetBatch))) {
     throw new ApiError(403, 'You are not assigned to this course and batch');
   }
   const parsedYear = year ? Number(year) : null;
