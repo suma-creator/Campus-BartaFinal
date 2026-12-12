@@ -18,6 +18,7 @@ import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'notices_screen.dart';
+import 'question_bank_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -375,6 +376,14 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       },
                     ),
                     ListTile(
+                      leading: const Icon(Icons.menu_book_outlined),
+                      title: Text(_tr(context, 'Question Bank')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(userRole: 'admin')));
+                      },
+                    ),
+                    ListTile(
                       leading: const Icon(Icons.campaign_outlined),
                       title: Text(_tr(context, 'Notices')),
                       onTap: () {
@@ -698,7 +707,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 title: _tr(context, 'Question Bank'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  _showComingSoon('Question Bank');
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(userRole: 'student')));
                 },
               ),
               _MoreMenuTile(
@@ -1048,6 +1057,11 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                   icon: Icons.calendar_month_outlined,
                   label: _tr(context, 'Calendar'),
                   onTap: () => _showComingSoon('Academic Calendar'),
+                ),
+                _StudentActionTile(
+                  icon: Icons.menu_book_outlined,
+                  label: _tr(context, 'Question Bank'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => QuestionBankScreen(userRole: widget.user.role))),
                 ),
                 _StudentActionTile(
                   icon: Icons.contacts_outlined,
