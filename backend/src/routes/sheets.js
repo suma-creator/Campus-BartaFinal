@@ -195,7 +195,7 @@ router.post('/:id/submit', async (req, res) => {
 
 
 const SESSIONAL_MAX = Object.freeze({
-  assignment: 30, lab_report: 30, lab_test: 30, presentation: 30,
+  assignment_lab_report: 30, lab_test: 30, presentation: 30,
   attendance: 30, lab_quiz: 30, lab_final: 120, viva: 30
 });
 
@@ -217,10 +217,12 @@ router.get('/sessional/mine', async (req, res) => {
 router.get('/sessional/:id', async (req, res) => {
   const sheet = await S.getSheet(pool, req.params.id);
   if (sheet.course_type !== 'sessional') throw new ApiError(400, 'This is not a sessional result sheet');
+  const componentKey = req.query.component_key;
+  if (!componentKey) throw new ApiError(400, 'component_key is required');
   const assignment = await pool.query(
     `select component_key, submitted_at from course_component_assignments
-      where course_id=$1 and batch=$2 and teacher_id=$3`,
-    [sheet.course_id, sheet.batch, req.user.id]
+      where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4`,
+    [sheet.course_id, sheet.batch, req.user.id, componentKey]
   );
   if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
   const key = assignment.rows[0].component_key;
@@ -274,10 +276,12 @@ router.put('/sessional/:id/marks', async (req, res) => {
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not editable');
     }
+    const componentKey = req.body?.component_key || req.query.component_key;
+    if (!componentKey) throw new ApiError(400, 'component_key is required');
     const assigned = await c.query(
       `select id, component_key, submitted_at from course_component_assignments
-        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
-      [sheet.course_id, sheet.batch, req.user.id]
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4 for update`,
+      [sheet.course_id, sheet.batch, req.user.id, componentKey]
     );
     const assignment = assigned.rows[0];
     if (!assignment) throw new ApiError(403, 'You are not assigned to this sessional course');
@@ -326,10 +330,12 @@ router.post('/sessional/:id/submit', async (req, res) => {
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not accepting submissions');
     }
+    const componentKey = req.body?.component_key;
+    if (!componentKey) throw new ApiError(400, 'component_key is required');
     const assignment = await c.query(
       `select id, component_key, submitted_at from course_component_assignments
-        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
-      [sheet.course_id, sheet.batch, req.user.id]
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4 for update`,
+      [sheet.course_id, sheet.batch, req.user.id, componentKey]
     );
     if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
     const a = assignment.rows[0];
@@ -356,7 +362,7 @@ router.post('/sessional/:id/submit', async (req, res) => {
          from course_component_assignments where course_id=$1 and batch=$2`,
       [sheet.course_id, sheet.batch]
     );
-    if (completion.rows[0].total === 8 && completion.rows[0].submitted === 8) {
+    if (completion.rows[0].total === 7 && completion.rows[0].submitted === 7) {
       await c.query(
         `update result_sheets set teacher_status='submitted', examiner_status='submitted',
            teacher_submitted_at=now(), examiner_submitted_at=now(), status='submitted'
@@ -366,9 +372,96 @@ router.post('/sessional/:id/submit', async (req, res) => {
     }
     await audit(c, req.user.id, 'sessional.component.submit', 'course_component_assignment',
       a.id, null, { sheet_id: sheet.id, component_key: a.component_key, students: roster.length,
-        all_components_submitted: completion.rows[0].total === 8 && completion.rows[0].submitted === 8 });
+        all_components_submitted: completion.rows[0].total === 7 && completion.rows[0].submitted === 7 });
   });
   res.json({ ok: true });
+});
+
+
+const multer = require('multer');
+const { createTemplate, parseWorkbook, LABELS } = require('../excelMarks');
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const name = String(file.originalname || '').toLowerCase();
+    if (!name.endsWith('.xlsx')) return cb(new ApiError(400, 'Only .xlsx Excel files are accepted'));
+    cb(null, true);
+  }
+}).single('file');
+
+function receiveExcel(req, res, next) {
+  excelUpload(req, res, (error) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError) {
+      return next(new ApiError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400,
+        error.code === 'LIMIT_FILE_SIZE' ? 'Excel file must be 5 MB or smaller' : 'Could not receive the Excel file'));
+    }
+    return next(error);
+  });
+}
+
+async function getExcelAssignment(sheet, userId, componentKey) {
+  if (sheet.course_type === 'sessional') {
+    if (!componentKey || !Object.prototype.hasOwnProperty.call(SESSIONAL_MAX, componentKey)) throw new ApiError(400, 'A valid component_key is required for sessional Excel');
+    const { rows } = await pool.query(
+      `select component_key, submitted_at from course_component_assignments
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4`,
+      [sheet.course_id, sheet.batch, userId, componentKey]
+    );
+    if (!rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
+    if (rows[0].submitted_at || sheet.status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return { ...rows[0], role: 'sessional_teacher' };
+  }
+  const assignment = await S.assignedAssignment(pool, sheet, userId);
+  const status = assignment.role === 'course_teacher' ? sheet.teacher_status : sheet.examiner_status;
+  if (status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+  return assignment;
+}
+
+function excelFilename(sheet, assignment) {
+  const safe = (value) => String(value || '').replace(/[^a-z0-9_-]+/gi, '_');
+  const scope = sheet.course_type === 'sessional' ? assignment.component_key : assignment.role;
+  return `${safe(sheet.course_code)}_${safe(sheet.batch)}_${safe(scope)}_marks.xlsx`;
+}
+
+// Download the exact template for the logged-in teacher's current assignment.
+router.get('/:id/excel-template', async (req, res) => {
+  const sheet = await S.getSheet(pool, req.params.id);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key);
+  const roster = await S.loadRoster(pool, sheet);
+  if (!roster.length) throw new ApiError(400, 'No students are enrolled in this course and batch');
+  const { workbook } = await createTemplate({ sheet, roster, assignment });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${excelFilename(sheet, assignment)}"`);
+  await workbook.xlsx.write(res);
+  res.end();
+});
+
+// Preview validates the workbook but never writes marks. The teacher confirms by
+// sending the returned entries to the existing role-protected save endpoint.
+router.post('/:id/excel-preview', receiveExcel, async (req, res) => {
+  if (!req.file) throw new ApiError(400, 'Choose an .xlsx file to upload');
+  const sheet = await S.getSheet(pool, req.params.id);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key);
+  const roster = await S.loadRoster(pool, sheet);
+  const parsed = await parseWorkbook(req.file.buffer, { sheet, roster, assignment });
+  const target = sheet.course_type === 'sessional'
+    ? `/sheets/sessional/${sheet.id}/marks?component_key=${encodeURIComponent(assignment.component_key)}`
+    : assignment.role === 'course_teacher'
+      ? `/sheets/${sheet.id}/marks`
+      : `/sheets/${sheet.id}/exam-marks`;
+  res.json({
+    ok: true,
+    course_type: sheet.course_type,
+    course: { code: sheet.course_code, title: sheet.course_title, batch: sheet.batch },
+    role: assignment.role,
+    component: sheet.course_type === 'sessional' ? assignment.component_key : null,
+    columns: parsed.keys.map((key) => ({ key, label: LABELS[key] || key })),
+    student_count: parsed.count,
+    target,
+    entries: parsed.entries
+  });
 });
 
 module.exports = router;

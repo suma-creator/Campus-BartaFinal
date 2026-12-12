@@ -23,7 +23,9 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.3",
     "pdfkit": "^0.15.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "exceljs": "^4.4.0",
+    "multer": "^2.0.2"
   },
   "description": "Node.js + Express + Supabase PostgreSQL. Flutter never talks to the database; it only calls this API.",
   "directories": {

@@ -14,6 +14,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
   List<Map<String, dynamic>> _courses = [];
   List<Map<String, dynamic>> _teachers = [];
   List<Map<String, dynamic>> _assignments = [];
+  List<Map<String, dynamic>> _componentAssignments = [];
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -31,20 +32,34 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       if (deptData is! Map || deptData['departments'] is! List || (deptData['departments'] as List).isEmpty) {
         throw ApiException('ICT Department পাওয়া যায়নি।');
       }
-      final department = Map<String, dynamic>.from((deptData['departments'] as List).first as Map);
+      final departments = (deptData['departments'] as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+      final department = departments.cast<Map<String, dynamic>?>().firstWhere(
+        (item) =>
+            item?['code']?.toString().toUpperCase() == 'ICT' ||
+            item?['name']?.toString().toLowerCase().contains('ict') == true,
+        orElse: () => null,
+      );
+      if (department == null) {
+        throw ApiException('ICT Department পাওয়া যায়নি।');
+      }
       final departmentId = department['id'].toString();
 
       final responses = await Future.wait([
-        ApiClient.get('/admin/courses?department_id=$departmentId'),
-        ApiClient.get('/admin/users/teachers'),
+        ApiClient.get('/admin/courses?department_id=$departmentId&include_inactive=true'),
+        ApiClient.get('/admin/users/teachers?department_id=$departmentId'),
         ApiClient.get('/admin/assignments'),
+        ApiClient.get('/admin/component-assignments'),
       ]);
       final courseData = responses[0];
       final teacherData = responses[1];
       final assignmentData = responses[2];
+      final componentData = responses[3];
       if (courseData is! Map || courseData['courses'] is! List ||
           teacherData is! Map || teacherData['teachers'] is! List ||
-          assignmentData is! Map || assignmentData['assignments'] is! List) {
+          assignmentData is! Map || assignmentData['assignments'] is! List ||
+          componentData is! Map || componentData['assignments'] is! List) {
         throw ApiException('Assignment data সঠিকভাবে পাওয়া যায়নি।');
       }
       if (!mounted) return;
@@ -52,6 +67,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
         _courses = (courseData['courses'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _teachers = (teacherData['teachers'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _assignments = (assignmentData['assignments'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _componentAssignments = (componentData['assignments'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -62,11 +78,11 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
 
   Future<void> _openForm({Map<String, dynamic>? existing}) async {
     if (_courses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('আগে Course Catalog-এ 2022–23 Batch-এর Course যোগ করুন।')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("ICT Department-এর Course Catalogue থেকে কোনো Course পাওয়া যায়নি। Course Management-এ Department 'ICT' নির্বাচন করে তালিকাটি দেখুন।")));
       return;
     }
-    if (_teachers.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Assignment-এর জন্য অন্তত ২ জন ICT Teacher account প্রয়োজন।')));
+    if (_teachers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('কোনো active ICT Teacher account পাওয়া যায়নি।')));
       return;
     }
 
@@ -75,15 +91,22 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     String? courseTeacherId = existing?['course_teacher_id']?.toString();
     courseTeacherId ??= _teachers.first['id'].toString();
     String? examinerId = existing?['examiner_id']?.toString();
-    examinerId ??= _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
+    final selectedExistingCourse = _courses.firstWhere((c) => c['id'].toString() == courseId, orElse: () => <String, dynamic>{});
+    final initiallySessional = selectedExistingCourse['course_type'] == 'sessional';
+    if (!initiallySessional && examinerId == null && _teachers.length > 1) {
+      examinerId = _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
+    }
     String finalPart = existing?['course_teacher_final_part']?.toString() ?? 'A';
     final formKey = GlobalKey<FormState>();
 
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(existing == null ? 'Assign Teachers' : 'Edit Assignment'),
+        builder: (context, setDialogState) {
+          final selected = _courses.firstWhere((c) => c['id'].toString() == courseId, orElse: () => <String, dynamic>{});
+          final sessional = selected['course_type'] == 'sessional';
+          return AlertDialog(
+          title: Text(sessional ? 'Sessional Teacher Assignment' : (existing == null ? 'Assign Teachers' : 'Edit Assignment')),
           content: SizedBox(
             width: 440,
             child: Form(
@@ -98,7 +121,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       value: c['id'].toString(),
                       child: Text('${c['code']} · ${c['title']}', overflow: TextOverflow.ellipsis),
                     )).toList(),
-                    onChanged: existing == null ? (v) { if (v != null) setDialogState(() => courseId = v); } : null,
+                    onChanged: (v) { if (v != null) setDialogState(() { courseId = v; courseTeacherId = null; examinerId = null; }); },
                     validator: (v) => v == null ? 'Course নির্বাচন করুন' : null,
                   ),
                   const SizedBox(height: 12),
@@ -116,6 +139,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       }
                     }),
                   ),
+                  if (!sessional) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: examinerId,
@@ -141,6 +165,10 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.gray)),
                   const SizedBox(height: 8),
                   const Text('শুধু ICT Department-এর 2022–23 Batch-এর জন্য।', style: TextStyle(fontSize: 12)),
+                  ] else ...[
+                    const SizedBox(height: 8),
+                    Text('এই একজন শিক্ষকই Sessional-এর সাতটি component-এর marks দেবেন। Examiner প্রয়োজন নেই.', style: Theme.of(context).textTheme.bodySmall),
+                  ],
                 ]),
               ),
             ),
@@ -148,17 +176,40 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(onPressed: _saving ? null : () {
-              if (formKey.currentState!.validate() && courseTeacherId != examinerId) {
+              if (courseTeacherId != null && (sessional || (formKey.currentState!.validate() && courseTeacherId != examinerId && examinerId != null))) {
                 Navigator.pop(dialogContext, true);
               }
             }, child: const Text('Save Assignment')),
           ],
-        ),
-      ),
-    );
+        );
+      },
+    ));
 
     if (saved == true && mounted) {
-      await _save(courseId!, courseTeacherId!, examinerId!, finalPart);
+      final chosen = _courses.firstWhere((c) => c['id'].toString() == courseId);
+      if (chosen['course_type'] == 'sessional') {
+        await _saveSessional(courseId!, courseTeacherId!);
+      } else {
+        await _save(courseId!, courseTeacherId!, examinerId!, finalPart);
+      }
+    }
+  }
+
+  Future<void> _saveSessional(String courseId, String teacherId) async {
+    setState(() { _saving = true; _error = null; });
+    try {
+      const keys = ['assignment_lab_report','lab_test','presentation','attendance','lab_quiz','lab_final','viva'];
+      await ApiClient.post('/admin/component-assignments', body: {
+        'course_id': courseId, 'batch': '2022-23',
+        'assignments': keys.map((key) => {'component_key': key, 'teacher_id': teacherId}).toList(),
+      });
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('একজন Course Teacher সাতটি Sessional component-এর জন্য assign হয়েছেন।')));
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -206,7 +257,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('ICT · 2022–23 Batch', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 5),
-                      Text('প্রতিটি Course-এর জন্য একজন Course Teacher এবং একজন আলাদা Examiner নির্বাচন করুন। Final Part স্বয়ংক্রিয়ভাবে ভাগ হবে.',
+                      Text('Theory course-এ Course Teacher ও Examiner; Sessional course-এ শুধু একজন Course Teacher সাতটি component-এর দায়িত্বে থাকবেন.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.gray)),
                       const SizedBox(height: 8),
                       Text('${_assignments.length}টি Course-এ Assignment করা হয়েছে',
@@ -232,6 +283,31 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _saving ? null : () => _openForm(existing: a)),
                     ),
                   )),
+                  ..._componentAssignments
+                      .where((a) =>
+                          a['batch']?.toString() == '2022-23' &&
+                          a['component_key'] == 'assignment_lab_report')
+                      .map((assigned) => Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.science_outlined),
+                              title: Text(
+                                '${assigned['code'] ?? 'Unknown code'} · ${assigned['title'] ?? 'Unknown subject'}',
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              subtitle: Text(
+                                'Sessional · একক Course Teacher: ${assigned['teacher_name'] ?? 'Not assigned'}',
+                              ),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: _saving
+                                    ? null
+                                    : () => _openForm(existing: {
+                                          'course_id': assigned['course_id'],
+                                          'course_teacher_id': assigned['teacher_id'],
+                                        }),
+                              ),
+                            ),
+                          )),
                 ],
               ),
             ),

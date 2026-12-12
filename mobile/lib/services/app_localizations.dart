@@ -10,6 +10,18 @@ class AppLocalizations {
   /// Translates screen text while keeping English as the fallback.
   String translate(String value) {
     if (!isBangla) return value;
+    if (value.endsWith(' module is not connected yet.')) {
+      return '${value.replaceFirst(' module is not connected yet.', '')} মডিউলটি এখনো যুক্ত করা হয়নি।';
+    }
+    if (value.endsWith(' module will be connected to the backend next.')) {
+      return '${value.replaceFirst(' module will be connected to the backend next.', '')} মডিউলটি পরবর্তী ধাপে ব্যাকএন্ডের সঙ্গে যুক্ত করা হবে।';
+    }
+    if (value.endsWith(' will be available in a future update.')) {
+      return '${value.replaceFirst(' will be available in a future update.', '')} ভবিষ্যৎ আপডেটে যুক্ত হবে।';
+    }
+    if (value.endsWith(' is not connected yet.')) {
+      return '${value.replaceFirst(' is not connected yet.', '')} এখনো যুক্ত করা হয়নি।';
+    }
     const translations = <String, String>{
       'Home': 'হোম',
       'Dashboard': 'ড্যাশবোর্ড',
@@ -91,6 +103,49 @@ class AppLocalizations {
       'Search teacher by name': 'শিক্ষকের নাম দিয়ে খুঁজুন',
       'All': 'সব',
       'No teachers found': 'কোনো শিক্ষক পাওয়া যায়নি',
+      'Admin': 'অ্যাডমিন',
+      'Administrator': 'প্রশাসক',
+      'Student · Campus Barta': 'শিক্ষার্থী · ক্যাম্পাস বার্তা',
+      'Teacher · Campus Barta': 'শিক্ষক · ক্যাম্পাস বার্তা',
+      'Controller of Examination Office': 'পরীক্ষা নিয়ন্ত্রকের কার্যালয়',
+      'University administration at a glance': 'বিশ্ববিদ্যালয় প্রশাসনের সারসংক্ষেপ',
+      'Pending results': 'অপ্রকাশিত ফলাফল',
+      'Approvals': 'অনুমোদন',
+      'Reports': 'রিপোর্ট',
+      'Manage': 'পরিচালনা',
+      'Needs attention': 'যেসব বিষয়ে মনোযোগ প্রয়োজন',
+      'Live queue': 'সাম্প্রতিক তালিকা',
+      'No pending items to display': 'দেখানোর মতো কোনো pending কাজ নেই',
+      'Pending results and correction requests will appear here when the admin API is connected.': 'Admin API যুক্ত হলে অপ্রকাশিত ফলাফল ও সংশোধনের অনুরোধ এখানে দেখা যাবে।',
+      'Create account': 'অ্যাকাউন্ট তৈরি করুন',
+      'Full name': 'সম্পূর্ণ নাম',
+      'University email': 'বিশ্ববিদ্যালয়ের ইমেইল',
+      'Change password': 'পাসওয়ার্ড পরিবর্তন',
+      'Theme': 'থিম',
+      'System': 'সিস্টেম',
+      'Light': 'লাইট',
+      'Dark': 'ডার্ক',
+      'Choose theme': 'থিম নির্বাচন করুন',
+      'Log out?': 'লগআউট করবেন?',
+      'You will need to sign in again.': 'আবার প্রবেশ করতে আপনাকে লগইন করতে হবে।',
+      'First time here? Set your password': 'প্রথমবার? আপনার পাসওয়ার্ড সেট করুন',
+      'Your campus, connected.': 'আপনার ক্যাম্পাস, এখন আরও কাছে।',
+      'Chandpur Science and Technology University': 'চাঁদপুর বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়',
+      'My profile': 'আমার প্রোফাইল',
+      'Audit log': 'অডিট লগ',
+      'Track who changed academic records': 'একাডেমিক রেকর্ডে কে পরিবর্তন করেছেন তা দেখুন',
+      'Content': 'কনটেন্ট',
+      'Question Bank': 'প্রশ্নব্যাংক',
+      'Clubs': 'ক্লাবসমূহ',
+      'My classes': 'আমার ক্লাস',
+      'Sessional Marks': 'সেশনাল নম্বর',
+      'Marks Upload': 'নম্বর আপলোড',
+      'Account': 'অ্যাকাউন্ট',
+      'Preferences': 'পছন্দসমূহ',
+      'Continue': 'চালিয়ে যান',
+      'Choose your language': 'ভাষা নির্বাচন করুন',
+      'Use the app in English': 'অ্যাপটি ইংরেজিতে ব্যবহার করুন',
+      'Select your preferred language for Campus Barta.': 'Campus Barta ব্যবহারের জন্য আপনার পছন্দের ভাষা নির্বাচন করুন।',
     };
     return translations[value] ?? value;
   }

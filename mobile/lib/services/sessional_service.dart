@@ -114,8 +114,7 @@ class SessionalSheetDetail {
 
 class SessionalService {
   static const _max = {
-    'assignment': 30.0,
-    'lab_report': 30.0,
+    'assignment_lab_report': 30.0,
     'lab_test': 30.0,
     'presentation': 30.0,
     'attendance': 30.0,
@@ -125,8 +124,7 @@ class SessionalService {
   };
 
   static const _labels = {
-    'assignment': 'Assignment',
-    'lab_report': 'Lab Report',
+    'assignment_lab_report': 'Assignment / Lab Report',
     'lab_test': 'Lab Test',
     'presentation': 'Presentation',
     'attendance': 'Attendance',
@@ -149,19 +147,20 @@ class SessionalService {
         .toList();
   }
 
-  static Future<SessionalSheetDetail> loadSheet(String id) async {
-    final data = await ApiClient.get('/sheets/sessional/$id');
+  static Future<SessionalSheetDetail> loadSheet(String id, String componentKey) async {
+    final data = await ApiClient.get('/sheets/sessional/$id?component_key=$componentKey');
     if (data is! Map) throw ApiException('Could not read the student list.');
     return SessionalSheetDetail.fromJson(Map<String, dynamic>.from(data));
   }
 
   static Future<void> saveMarks(
-      String sheetId, List<Map<String, dynamic>> entries) async {
+      String sheetId, String componentKey, List<Map<String, dynamic>> entries) async {
     await ApiClient.put('/sheets/sessional/$sheetId/marks',
-        body: {'entries': entries});
+        body: {'component_key': componentKey, 'entries': entries});
   }
 
-  static Future<void> submit(String sheetId) async {
-    await ApiClient.post('/sheets/sessional/$sheetId/submit');
+  static Future<void> submit(String sheetId, String componentKey) async {
+    await ApiClient.post('/sheets/sessional/$sheetId/submit',
+        body: {'component_key': componentKey});
   }
 }

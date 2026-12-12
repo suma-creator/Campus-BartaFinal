@@ -79,8 +79,7 @@ function gpa(courses) {
 
 
 const SESSIONAL_MAX = Object.freeze({
-  assignment: 30,
-  lab_report: 30,
+  assignment_lab_report: 30,
   lab_test: 30,
   presentation: 30,
   attendance: 30,
@@ -90,7 +89,7 @@ const SESSIONAL_MAX = Object.freeze({
 });
 
 /**
- * Sessional courses use eight raw components totaling 300 marks.
+ * Sessional courses use seven components totaling 300 marks; attendance is calculated from attendance records.
  * The final score is normalized to 100 before applying the grading scale.
  * Missing components are rejected; zero is a valid entered mark.
  */

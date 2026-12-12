@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/app_localizations.dart';
+import '../services/language_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/feature_tile.dart';
@@ -13,11 +14,45 @@ import 'admin_courses_screen.dart';
 import 'admin_assignments_screen.dart';
 import 'admin_sessional_assignments_screen.dart';
 import 'attendance_screen.dart';
-import 'teacher_sessional_screen.dart';
+import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
-import 'language_selection_screen.dart';
+import 'settings_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
+
+void _openSettings(BuildContext context, AppUser user, VoidCallback onLogout) {
+  Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => SettingsScreen(user: user, onLogout: onLogout),
+  ));
+}
+
+List<Widget> _homePreferenceActions(
+  BuildContext context,
+  AppUser user,
+  VoidCallback onLogout,
+  VoidCallback onTheme,
+) {
+  final isBangla = languageController.locale?.languageCode == 'bn';
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return [
+    TextButton(
+      onPressed: () => languageController.setLanguage(isBangla ? 'en' : 'bn'),
+      child: Text(isBangla ? 'BN' : 'EN',
+          style: const TextStyle(fontWeight: FontWeight.w800)),
+    ),
+    IconButton(
+      tooltip: _tr(context, 'Change theme'),
+      onPressed: onTheme,
+      icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+    ),
+    IconButton(
+      tooltip: _tr(context, 'Settings'),
+      onPressed: () => _openSettings(context, user, onLogout),
+      icon: const Icon(Icons.settings_outlined),
+    ),
+  ];
+}
+
 
 class _Feature {
   final String label;
@@ -118,11 +153,7 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(_tr(context, _title)),
         actions: [
-          IconButton(
-            tooltip: _tr(context, 'Light / dark mode'),
-            icon: Icon(theme.brightness == Brightness.dark ? Icons.light_mode : Icons.dark_mode),
-            onPressed: () => _toggleTheme(context),
-          ),
+          ..._homePreferenceActions(context, user, () => _logout(context), () => _toggleTheme(context)),
           IconButton(tooltip: _tr(context, 'Logout'), icon: const Icon(Icons.logout), onPressed: () => _logout(context)),
         ],
       ),
@@ -202,8 +233,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 4,
@@ -225,11 +254,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: _tr(context, 'Change theme'),
-            onPressed: widget.onTheme,
-            icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-          ),
+          ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'My profile'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
@@ -361,13 +386,11 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.translate),
-                title: Text(_tr(context, 'Language Settings')),
-                subtitle: Text(_tr(context, 'Change language')),
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(_tr(context, 'Settings')),
                 onTap: () {
                   Navigator.pop(context);
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const LanguageSelectionScreen()));
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               ListTile(
@@ -379,14 +402,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       builder: (_) => ProfileScreen(user: widget.user)));
                 },
               ),
-              ListTile(
-                leading: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-                title: Text(_tr(context, 'Change theme')),
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onTheme();
-                },
-              ),
+
               ListTile(
                 leading: const Icon(Icons.logout),
                 title: Text(_tr(context, 'Logout')),
@@ -645,11 +661,6 @@ class _StudentDashboardState extends State<_StudentDashboard> {
     );
   }
 
-  void _openSessionalMarks() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
-    );
-  }
 
   void _openDirectory() {
     Navigator.of(context).push(
@@ -708,7 +719,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 title: _tr(context, 'Settings'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  widget.onTheme();
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               _MoreMenuTile(
@@ -780,6 +791,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
           ],
         ),
         actions: [
+          ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
             onPressed: () => _showComingSoon('Notifications'),
@@ -858,14 +870,6 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.edit_note_outlined),
-                title: const Text('Sessional Marks'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openSessionalMarks();
-                },
-              ),
-              ListTile(
                 leading: const Icon(Icons.contacts_outlined),
                 title: Text(_tr(context, 'Directory')),
                 onTap: () {
@@ -876,11 +880,11 @@ class _StudentDashboardState extends State<_StudentDashboard> {
               const Spacer(),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.dark_mode_outlined),
-                title: Text(_tr(context, 'Change theme')),
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(_tr(context, 'Settings')),
                 onTap: () {
                   Navigator.pop(context);
-                  widget.onTheme();
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               ListTile(
@@ -1198,7 +1202,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
 
   void _openSessionalMarks() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
+      MaterialPageRoute(builder: (_) => const TeacherMarksHomeScreen()),
     );
   }
 
@@ -1236,11 +1240,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.dark_mode_outlined),
-              title: Text(_tr(context, 'Change theme')),
+              leading: const Icon(Icons.settings_outlined),
+              title: Text(_tr(context, 'Settings')),
               onTap: () {
                 Navigator.pop(sheetContext);
-                widget.onTheme();
+                _openSettings(context, widget.user, widget.onLogout);
               },
             ),
             ListTile(
@@ -1304,6 +1308,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
           ],
         ),
         actions: [
+          ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
             onPressed: () => _message('Notifications'),
@@ -1364,6 +1369,14 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.upload_file_outlined),
+                title: const Text('Marks Upload'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openSessionalMarks();
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.contacts_outlined),
                 title: Text(_tr(context, 'Directory')),
                 onTap: () {
@@ -1374,11 +1387,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               const Spacer(),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.dark_mode_outlined),
-                title: Text(_tr(context, 'Change theme')),
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(_tr(context, 'Settings')),
                 onTap: () {
                   Navigator.pop(context);
-                  widget.onTheme();
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               ListTile(
@@ -1529,7 +1542,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 _StudentActionTile(
                   icon: Icons.settings_outlined,
                   label: _tr(context, 'Settings'),
-                  onTap: widget.onTheme,
+                  onTap: () => _openSettings(context, widget.user, widget.onLogout),
                 ),
               ],
             ),

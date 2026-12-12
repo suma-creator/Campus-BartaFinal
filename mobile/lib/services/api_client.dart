@@ -38,6 +38,39 @@ class ApiClient {
     return _send('PUT', path, body: body);
   }
 
+  static Future<dynamic> postFile(
+    String path, {
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    final token = await AuthService.token();
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
+    request.headers['Accept'] = 'application/json';
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    request.files.add(http.MultipartFile.fromBytes(
+      'file',
+      bytes,
+      filename: filename,
+    ));
+
+    try {
+      final streamed = await request.send().timeout(
+        const Duration(seconds: 60),
+      );
+      final response = await http.Response.fromStream(streamed);
+      final data = _decode(response);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await _throwForStatus(response, data);
+      }
+      return data;
+    } catch (error) {
+      if (error is ApiException) rethrow;
+      throw ApiException(
+        'Cannot upload the Excel file. Check your internet connection and try again.',
+      );
+    }
+  }
+
   static Future<Uint8List> getBytes(String path) async {
     final response = await _request('GET', path);
 
@@ -123,6 +156,12 @@ class ApiClient {
     final serverMessage = data is Map
         ? (data['error'] ?? data['message'])?.toString()
         : null;
+    final details = data is Map && data['details'] is List
+        ? (data['details'] as List).map((item) => item.toString()).join('\n')
+        : null;
+    final message = details == null || details.isEmpty
+        ? serverMessage
+        : '${serverMessage ?? 'Invalid file'}\n$details';
 
     if (response.statusCode == 401) {
       await AuthService.logout();
@@ -136,13 +175,13 @@ class ApiClient {
 
     if (response.statusCode == 403) {
       throw ApiException(
-        serverMessage ?? 'You do not have permission to do this.',
+        message ?? 'You do not have permission to do this.',
         statusCode: 403,
       );
     }
 
     throw ApiException(
-      serverMessage ?? 'Server error (${response.statusCode})',
+      message ?? 'Server error (${response.statusCode})',
       statusCode: response.statusCode,
     );
   }

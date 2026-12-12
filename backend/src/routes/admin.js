@@ -80,7 +80,7 @@ router.post('/assignments', async (req, res) => {
 
 // Sessional courses: Admin assigns each raw-mark component to its responsible teacher.
 const SESSIONAL_COMPONENTS = [
-  'assignment', 'lab_report', 'lab_test', 'presentation',
+  'assignment_lab_report', 'lab_test', 'presentation',
   'attendance', 'lab_quiz', 'lab_final', 'viva'
 ];
 
@@ -103,13 +103,13 @@ router.post('/component-assignments', async (req, res) => {
     throw new ApiError(400, 'A valid batch is required');
   }
   if (!Array.isArray(assignments) || assignments.length !== SESSIONAL_COMPONENTS.length) {
-    throw new ApiError(400, 'All eight sessional components must be assigned');
+    throw new ApiError(400, 'All seven sessional components must be assigned');
   }
   const keys = assignments.map((a) => a?.component_key);
   if (new Set(keys).size !== SESSIONAL_COMPONENTS.length ||
       SESSIONAL_COMPONENTS.some((key) => !keys.includes(key)) ||
       assignments.some((a) => !COURSE_UUID.test(a?.teacher_id || ''))) {
-    throw new ApiError(400, 'Assign exactly one active teacher to each sessional component');
+    throw new ApiError(400, 'Assign the same active Course Teacher to all seven sessional components');
   }
 
   const saved = await withTx(async (c) => {
@@ -119,6 +119,7 @@ router.post('/component-assignments', async (req, res) => {
     );
     if (!course.rows[0]) throw new ApiError(404, 'Active sessional course not found');
     const teacherIds = [...new Set(assignments.map((a) => a.teacher_id))];
+    if (teacherIds.length !== 1) throw new ApiError(400, 'A sessional course must have exactly one Course Teacher for all components');
     const teachers = await c.query(
       "select id from users where id=any($1::uuid[]) and role='teacher' and status='active' and department_id=$2",
       [teacherIds, course.rows[0].department_id]
@@ -246,7 +247,7 @@ router.get('/users/teachers', async (req, res) => {
   const { rows } = await pool.query(
     `select id, login_id, name, email
        from users
-      where role='teacher' and status='active'
+      where role='teacher' and status='active' and deleted_at is null
         and ($1::uuid is null or department_id=$1)
       order by name, login_id`,
     [departmentId || null]
@@ -262,7 +263,7 @@ router.get('/users/students', async (req, res) => {
   const { rows } = await pool.query(
     `select id, login_id, name, email, batch
        from users
-      where role='student' and status='active' and batch=$1
+      where role='student' and status='active' and deleted_at is null and batch=$1
       order by login_id`,
     [batch.trim()]
   );
@@ -358,6 +359,83 @@ router.post('/courses/:id/deactivate', async (req, res) => {
   res.json({ ok: true, course: changed });
 });
 
+// Account management. Deleted accounts are soft-deleted and remain in academic history.
+router.get('/users', async (req, res) => {
+  const role = req.query.role;
+  const includeDeleted = req.query.include_deleted === 'true';
+  if (role !== undefined && !['student', 'teacher'].includes(role)) {
+    throw new ApiError(400, 'role must be student or teacher');
+  }
+  const { rows } = await pool.query(
+    `select id, login_id, name, email, role, status, batch, department_id,
+            deleted_at, deleted_by, created_at
+       from users
+      where role in ('student', 'teacher')
+        and ($1::text is null or role=$1)
+        and ($2::boolean or deleted_at is null)
+      order by role, name, login_id`,
+    [role || null, includeDeleted]
+  );
+  res.json({ users: rows });
+});
+
+router.post('/users/:id/soft-delete', async (req, res) => {
+  const userId = req.params.id;
+  if (!COURSE_UUID.test(userId)) throw new ApiError(400, 'Invalid user ID');
+  const deleted = await withTx(async (client) => {
+    const previous = await client.query(
+      `select id, login_id, name, role, status, deleted_at
+         from users where id=$1 for update`,
+      [userId]
+    );
+    const account = previous.rows[0];
+    if (!account || !['student', 'teacher'].includes(account.role)) {
+      throw new ApiError(404, 'Student or teacher account not found');
+    }
+    if (account.deleted_at) return { ...account, unchanged: true };
+    const result = await client.query(
+      `update users
+          set deleted_at=now(), deleted_by=$2, status='disabled',
+              token_version=token_version+1
+        where id=$1
+        returning id, login_id, name, role, status, deleted_at, deleted_by`,
+      [userId, req.user.id]
+    );
+    await audit(client, req.user.id, `account.${account.role}.soft_delete`,
+      'user', userId, account, result.rows[0]);
+    return result.rows[0];
+  });
+  res.json({ ok: true, user: deleted });
+});
+
+router.post('/users/:id/restore', async (req, res) => {
+  const userId = req.params.id;
+  if (!COURSE_UUID.test(userId)) throw new ApiError(400, 'Invalid user ID');
+  const restored = await withTx(async (client) => {
+    const previous = await client.query(
+      `select id, login_id, name, role, status, deleted_at
+         from users where id=$1 for update`,
+      [userId]
+    );
+    const account = previous.rows[0];
+    if (!account || !['student', 'teacher'].includes(account.role) || !account.deleted_at) {
+      throw new ApiError(404, 'Deleted student or teacher account not found');
+    }
+    const result = await client.query(
+      `update users
+          set deleted_at=null, deleted_by=null, status='active',
+              token_version=token_version+1
+        where id=$1
+        returning id, login_id, name, role, status, deleted_at, deleted_by`,
+      [userId]
+    );
+    await audit(client, req.user.id, `account.${account.role}.restore`,
+      'user', userId, account, result.rows[0]);
+    return result.rows[0];
+  });
+  res.json({ ok: true, user: restored });
+});
+
 // Account lifecycle controls. Disabled accounts are rejected by requireAuth on every API request.
 router.post('/users/:id/status', async (req, res) => {
   const userId = req.params.id;
@@ -370,13 +448,14 @@ router.post('/users/:id/status', async (req, res) => {
 
   const updated = await withTx(async (client) => {
     const previous = await client.query(
-      "select id, login_id, name, role, status from users where id=$1 for update",
+      "select id, login_id, name, role, status, deleted_at from users where id=$1 for update",
       [userId]
     );
     const account = previous.rows[0];
     if (!account || !['student', 'teacher'].includes(account.role)) {
       throw new ApiError(404, 'Student or teacher account not found');
     }
+    if (account.deleted_at) throw new ApiError(409, 'Deleted accounts must be restored before changing status');
     if (account.status === status) {
       return { ...account, unchanged: true };
     }
@@ -406,7 +485,7 @@ router.post('/users/:id/reset-password', async (req, res) => {
   if (!uuid.test(userId)) throw new ApiError(400, 'Invalid user ID');
 
   const { rows } = await pool.query(
-    "select id, role, login_id from users where id=$1 and status='active' and role in ('student', 'teacher')",
+    "select id, role, login_id from users where id=$1 and status='active' and deleted_at is null and role in ('student', 'teacher')",
     [userId]
   );
   const account = rows[0];
@@ -448,7 +527,7 @@ router.post('/users/:id/enrollments', async (req, res) => {
   if (!Array.isArray(courseIds) || courseIds.some((id) => typeof id !== 'string' || !uuid.test(id)) || new Set(courseIds).size !== courseIds.length) {
     throw new ApiError(400, 'course_ids must be an array of unique course UUIDs');
   }
-  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active'", [studentId]);
+  const student = await pool.query("select id, department_id from users where id=$1 and role='student' and status='active' and deleted_at is null and deleted_at is null", [studentId]);
   if (!student.rows[0]) throw new ApiError(404, 'Active student not found');
   if (courseIds.length) {
     const courses = await pool.query(
