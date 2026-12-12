@@ -297,10 +297,10 @@ router.post('/:id/submit', async (req, res) => {
     if (isTeacher) {
       const parts = await c.query('select part_a_status, part_b_status from result_sheets where id=$1', [sheet.id]);
       if (parts.rows[0]?.part_a_status === 'submitted' && parts.rows[0]?.part_b_status === 'submitted') {
-        await c.query(\"update result_sheets set status='submitted' where id=$1\", [sheet.id]);
+        await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
       }
     } else if (sheet.teacher_status === 'submitted') {
-      await c.query(\"update result_sheets set status='submitted' where id=$1\", [sheet.id]);
+      await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
     }
     await audit(c, req.user.id, 'sheet.submit', 'result_sheet', sheet.id, null, { role, final_part: assignment.final_part });
   });
