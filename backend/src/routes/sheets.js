@@ -105,7 +105,115 @@ router.put('/:id/part-b', (req, res) =>
   saveMarks(req, res, { role: 'examiner', statusCol: 'examiner_status' }));
 
 
- // Load or review one attendance session for the assigned course teacher.
+ 
+/* Independent Part A / Part B marks workflow. */
+router.get('/final-parts/mine', async (req, res) => {
+  const { rows } = await pool.query(
+    `select s.id, s.batch, s.status, s.part_a_status, s.part_b_status,
+            a.part, c.code, c.title, c.credit
+       from course_final_part_assignments a
+       join result_sheets s on s.course_id=a.course_id and s.batch=a.batch
+       join courses c on c.id=s.course_id
+      where a.teacher_id=$1 and c.course_type='theory'
+      order by c.code, s.batch, a.part`,
+    [req.user.id]
+  );
+  res.json({ assignments: rows });
+});
+
+router.get('/final-parts/:id', async (req, res) => {
+  const part = String(req.query.part || '').toUpperCase();
+  if (!['A', 'B'].includes(part)) throw new ApiError(400, 'part must be A or B');
+  const sheet = await S.getSheet(pool, req.params.id);
+  const assigned = await pool.query(
+    'select id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+    [sheet.course_id, sheet.batch, req.user.id, part]
+  );
+  if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
+  const roster = await S.loadRoster(pool, sheet);
+  const field = `part_${part.toLowerCase()}`;
+  const marks = new Map((await pool.query(
+    `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
+  )).rows.map((row) => [row.student_id, row[field]]));
+  const status = sheet[`part_${part.toLowerCase()}_status`];
+  res.json({
+    sheet: { id: sheet.id, batch: sheet.batch, part, status, locked: status !== 'draft',
+      course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit } },
+    students: roster.map((student) => ({ ...student, [field]: marks.get(student.id) ?? null }))
+  });
+});
+
+router.put('/final-parts/:id/marks', async (req, res) => {
+  const part = String(req.body?.part || req.query.part || '').toUpperCase();
+  if (!['A', 'B'].includes(part)) throw new ApiError(400, 'part must be A or B');
+  const field = `part_${part.toLowerCase()}`;
+  const count = await withTx(async (c) => {
+    const sheet = await S.getSheet(c, req.params.id, { lock: true });
+    const assignment = await c.query(
+      'select id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+      [sheet.course_id, sheet.batch, req.user.id, part]
+    );
+    if (!assignment.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
+    if (sheet[`part_${field.slice(-1)}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    const entries = parseEntries(req.body?.entries, [field]);
+    const ids = new Set((await S.loadRoster(c, sheet)).map((student) => student.id));
+    let changed = 0;
+    for (const entry of entries) {
+      if (!ids.has(entry.student_id)) throw new ApiError(400, 'Student is not enrolled in this course and batch');
+      const value = entry.values[field];
+      await c.query(
+        `insert into marks (sheet_id,student_id,${field}) values ($1,$2,$3)
+         on conflict (sheet_id,student_id) do update set ${field}=excluded.${field}, updated_at=now()`,
+        [sheet.id, entry.student_id, value]
+      );
+      changed++;
+    }
+    await audit(c, req.user.id, 'final_part.marks.update', 'marks', sheet.id,
+      null, { part, updated_students: changed });
+    return changed;
+  });
+  res.json({ ok: true, part, updated_students: count });
+});
+
+router.post('/final-parts/:id/submit', async (req, res) => {
+  const part = String(req.body?.part || req.query.part || '').toUpperCase();
+  if (!['A', 'B'].includes(part)) throw new ApiError(400, 'part must be A or B');
+  const field = `part_${part.toLowerCase()}`;
+  await withTx(async (c) => {
+    const sheet = await S.getSheet(c, req.params.id, { lock: true });
+    const assigned = await c.query(
+      'select id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+      [sheet.course_id, sheet.batch, req.user.id, part]
+    );
+    if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
+    const statusCol = `part_${field.slice(-1)}_status`;
+    if (sheet[statusCol] !== 'draft') throw new ApiError(409, 'This final part has already been submitted');
+    const roster = await S.loadRoster(c, sheet);
+    if (!roster.length) throw new ApiError(400, 'No enrolled students');
+    const marks = new Map((await c.query(
+      `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
+    )).rows.map((row) => [row.student_id, row[field]]));
+    const missing = roster.filter((student) => marks.get(student.id) === null || marks.get(student.id) === undefined);
+    if (missing.length) throw new ApiError(422, `Part ${part} marks are incomplete`,
+      missing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: `Part ${part} missing` })));
+    await c.query(
+      `update result_sheets set ${statusCol}='submitted', part_${field.slice(-1)}_submitted_at=now() where id=$1`,
+      [sheet.id]
+    );
+    const latest = await c.query(
+      'select teacher_status, part_a_status, part_b_status from result_sheets where id=$1',
+      [sheet.id]
+    );
+    const s = latest.rows[0];
+    if (s.teacher_status === 'submitted' && s.part_a_status === 'submitted' && s.part_b_status === 'submitted') {
+      await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
+    }
+    await audit(c, req.user.id, 'final_part.submit', 'result_sheet', sheet.id, null, { part });
+  });
+  res.json({ ok: true, part, status: 'submitted' });
+});
+
+// Load or review one attendance session for the assigned course teacher.
 router.get('/:id/attendance', async (req, res) => {
   const { classDate, classNo } = parseAttendanceSession(req.query.class_date, req.query.class_no);
   const sheet = await S.getSheet(pool, req.params.id);
