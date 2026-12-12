@@ -129,13 +129,13 @@ router.get('/final-parts/:id', async (req, res) => {
     'select id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
     [sheet.course_id, sheet.batch, req.user.id, part]
   );
-  if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part  ${finalPart}`);
+  if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
   const roster = await S.loadRoster(pool, sheet);
   const field = `part_${part.toLowerCase()}`;
   const marks = new Map((await pool.query(
     `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
   )).rows.map((row) => [row.student_id, row[field]]));
-  const status = sheet[`part_${finalPart.toLowerCase()}_status`];
+  const status = sheet[`part_${part.toLowerCase()}_status`];
   res.json({
     sheet: { id: sheet.id, batch: sheet.batch, part, status, locked: status !== 'draft',
       course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit } },
