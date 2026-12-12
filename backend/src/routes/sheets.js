@@ -533,8 +533,8 @@ async function getExcelAssignment(sheet, userId, componentKey, part) {
       'select part, teacher_id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
       [sheet.course_id, sheet.batch, userId, finalPart]
     );
-    if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
-    if (sheet[`part_${part.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${finalPart}`);
+    if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
     return { role: 'final_part_teacher', final_part: finalPart };
   }
   const assignment = await S.assignedAssignment(pool, sheet, userId);
@@ -567,14 +567,16 @@ router.get('/:id/excel-template', async (req, res) => {
 router.post('/:id/excel-preview', receiveExcel, async (req, res) => {
   if (!req.file) throw new ApiError(400, 'Choose an .xlsx file to upload');
   const sheet = await S.getSheet(pool, req.params.id);
-  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key, req.query.part);
   const roster = await S.loadRoster(pool, sheet);
   const parsed = await parseWorkbook(req.file.buffer, { sheet, roster, assignment });
   const target = sheet.course_type === 'sessional'
     ? `/sheets/sessional/${sheet.id}/marks?component_key=${encodeURIComponent(assignment.component_key)}`
-    : assignment.role === 'course_teacher'
-      ? `/sheets/${sheet.id}/marks`
-      : `/sheets/${sheet.id}/exam-marks`;
+    : assignment.role === 'final_part_teacher'
+      ? `/sheets/final-parts/${sheet.id}/marks?part=${assignment.final_part}`
+      : assignment.role === 'course_teacher'
+        ? `/sheets/${sheet.id}/marks`
+        : `/sheets/${sheet.id}/exam-marks`;
   res.json({
     ok: true,
     course_type: sheet.course_type,
