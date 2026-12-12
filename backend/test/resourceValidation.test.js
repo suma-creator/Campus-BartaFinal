@@ -30,3 +30,11 @@ test('rejects unknown resource categories and short titles', () => {
   assert.match(validateResourceUpload({ ...valid, resourceType: 'unknown' }), /Invalid resource type/);
   assert.match(validateResourceUpload({ ...valid, title: 'x' }), /Title must be/);
 });
+
+test('rejects a file whose content does not match its declared MIME type', () => {
+  assert.match(validateResourceUpload({ ...valid, buffer: Buffer.from('not a pdf') }), /does not match/);
+});
+
+test('accepts a PDF with a PDF signature', () => {
+  assert.equal(validateResourceUpload({ ...valid, buffer: Buffer.from('%PDF-1.7') }), null);
+});
