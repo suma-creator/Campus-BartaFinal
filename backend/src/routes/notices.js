@@ -16,9 +16,9 @@ router.get('/', async (req, res) => {
        from notices n
        join users u on u.id = n.created_by
       where ($1::boolean = true or
-            (n.is_published = true and (n.target_batch is null or n.target_batch = $2)))
+            (n.is_published = true and (n.target_batch is null or $3 = 'teacher' or n.target_batch = $2)))
       order by n.is_pinned desc, n.created_at desc`,
-    [admin, req.user.batch || null]
+    [admin, req.user.batch || null, req.user.role]
   );
   res.json({ notices: rows });
 });
