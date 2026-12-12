@@ -1537,6 +1537,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                   onTap: () => _message('My classes'),
                 ),
                 _StudentActionTile(
+                  icon: Icons.menu_book_outlined,
+                  label: _tr(context, 'Question Bank'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => QuestionBankScreen(userRole: widget.user.role))),
+                ),
+                _StudentActionTile(
                   icon: Icons.contacts_outlined,
                   label: _tr(context, 'Directory'),
                   onTap: _openDirectory,
