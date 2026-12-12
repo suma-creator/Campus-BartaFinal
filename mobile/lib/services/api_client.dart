@@ -42,11 +42,13 @@ class ApiClient {
     String path, {
     required Uint8List bytes,
     required String filename,
+    Map<String, String>? fields,
   }) async {
     final token = await AuthService.token();
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'));
     request.headers['Accept'] = 'application/json';
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    if (fields != null) request.fields.addAll(fields);
     request.files.add(http.MultipartFile.fromBytes(
       'file',
       bytes,

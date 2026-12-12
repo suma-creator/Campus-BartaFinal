@@ -21,6 +21,9 @@ app.use('/api/auth', require('./routes/auth'));
 // Campus notice feed (all authenticated roles; writes are admin-only in the router).
 app.use('/api/notices', requireAuth, require('./routes/notices'));
 
+// Question Bank and study resources (authenticated roles only).
+app.use('/api/resources', requireAuth, require('./routes/resources'));
+
 // Teacher routes
 app.use(
   '/api/sheets',
