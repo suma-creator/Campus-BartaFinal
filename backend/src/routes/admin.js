@@ -8,6 +8,7 @@ const { pool, withTx } = require('../db');
 const { ApiError } = require('../errors');
 const { audit } = require('../audit');
 const { computeSheetResults, publishSheet } = require('../publish');
+const { correctionStatusColumns } = require('../correction');
 const S = require('../sheets');
 
 
@@ -76,6 +77,131 @@ router.post('/assignments', async (req, res) => {
       examiner_id, examiner_final_part: examinerPart };
   });
   res.json({ ok: true, assignment: result });
+});
+
+
+/**
+ * Independent theory final-part assignment.
+ * Course Teacher remains responsible for CT marks/attendance; Part A and B
+ * ownership is stored separately and can point to the same teacher.
+ */
+// Distinct academic batches used by active students or existing result sheets.
+router.get('/batches', async (req, res) => {
+  const { rows } = await pool.query(
+    `select batch
+       from (
+         select batch from users
+          where role='student' and status='active' and deleted_at is null
+            and batch is not null and btrim(batch) <> ''
+         union
+         select batch from result_sheets
+          where batch is not null and btrim(batch) <> ''
+       ) available_batches
+      order by batch desc`
+  );
+  res.json({ batches: rows.map((row) => row.batch) });
+});
+
+router.get('/final-part-assignments', async (req, res) => {
+  const { rows } = await pool.query(
+    `select s.course_id, s.batch, c.code, c.title,
+            ct.teacher_id as course_teacher_id, ct_user.name as course_teacher_name,
+            pa.teacher_id as part_a_teacher_id, pa_user.name as part_a_teacher_name,
+            pb.teacher_id as part_b_teacher_id, pb_user.name as part_b_teacher_name
+       from result_sheets s
+       join courses c on c.id=s.course_id
+       left join course_assignments ct
+         on ct.course_id=s.course_id and ct.batch=s.batch and ct.role='course_teacher'
+       left join users ct_user on ct_user.id=ct.teacher_id
+       left join course_final_part_assignments pa
+         on pa.course_id=s.course_id and pa.batch=s.batch and pa.part='A'
+       left join users pa_user on pa_user.id=pa.teacher_id
+       left join course_final_part_assignments pb
+         on pb.course_id=s.course_id and pb.batch=s.batch and pb.part='B'
+       left join users pb_user on pb_user.id=pb.teacher_id
+      where c.course_type='theory'
+      order by c.code, s.batch`
+  );
+  res.json({ assignments: rows });
+});
+
+router.post('/final-part-assignments', async (req, res) => {
+  const { course_id, batch, course_teacher_id, part_a_teacher_id, part_b_teacher_id } = req.body || {};
+  const ids = [course_teacher_id, part_a_teacher_id, part_b_teacher_id];
+  if (!COURSE_UUID.test(course_id || '') || ids.some((id) => !COURSE_UUID.test(id || ''))) {
+    throw new ApiError(400, 'Course Teacher, Part A and Part B must each have a valid teacher ID');
+  }
+  if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) {
+    throw new ApiError(400, 'A valid batch is required');
+  }
+  const saved = await withTx(async (c) => {
+    const course = await c.query(
+      "select id, department_id from courses where id=$1 and course_type='theory' and is_active=true",
+      [course_id]
+    );
+    if (!course.rows[0]) throw new ApiError(404, 'Active theory course not found');
+    const teachers = await c.query(
+      "select id from users where id=any($1::uuid[]) and role='teacher' and status='active' and deleted_at is null and department_id=$2",
+      [ids, course.rows[0].department_id]
+    );
+    if (teachers.rows.length !== new Set(ids).size) {
+      throw new ApiError(400, 'Every assigned user must be an active teacher in the course department');
+    }
+    const sheetResult = await c.query(
+      'select id, status, teacher_status, examiner_status from result_sheets where course_id=$1 and batch=$2 for update',
+      [course_id, batch.trim()]
+    );
+    const sheet = sheetResult.rows[0];
+    if (sheet) {
+      const activity = await c.query(
+        `select exists(select 1 from marks where sheet_id=$1) as has_marks,
+                exists(select 1 from attendance_records where sheet_id=$1) as has_attendance`,
+        [sheet.id]
+      );
+      if (sheet.status !== 'draft' || sheet.teacher_status !== 'draft' ||
+          sheet.examiner_status !== 'draft' || activity.rows[0].has_marks ||
+          activity.rows[0].has_attendance) {
+        throw new ApiError(409, 'Marks/attendance কাজ শুরু হয়েছে; assignment এখন পরিবর্তন করা যাবে না');
+      }
+    }
+    // Keep the legacy CT slot for CT marks and attendance; legacy Examiner slot
+    // is removed because final-part ownership now lives in its own table.
+    const oldCt = await c.query(
+      "select final_part from course_assignments where course_id=$1 and batch=$2 and role='course_teacher'",
+      [course_id, batch.trim()]
+    );
+    const legacyPart = oldCt.rows[0]?.final_part || 'A';
+    await c.query(
+      "delete from course_assignments where course_id=$1 and batch=$2 and role='examiner'",
+      [course_id, batch.trim()]
+    );
+    await c.query(
+      `insert into course_assignments (course_id,batch,teacher_id,role,final_part)
+       values ($1,$2,$3,'course_teacher',$4)
+       on conflict (course_id,batch,role)
+       do update set teacher_id=excluded.teacher_id`,
+      [course_id, batch.trim(), course_teacher_id, legacyPart]
+    );
+    await c.query(
+      'delete from course_final_part_assignments where course_id=$1 and batch=$2',
+      [course_id, batch.trim()]
+    );
+    await c.query(
+      `insert into course_final_part_assignments
+         (course_id,batch,part,teacher_id,assigned_by)
+       values ($1,$2,'A',$3,$5),($1,$2,'B',$4,$5)`,
+      [course_id, batch.trim(), part_a_teacher_id, part_b_teacher_id, req.user.id]
+    );
+    await c.query(
+      'insert into result_sheets (course_id,batch) values ($1,$2) on conflict (course_id,batch) do nothing',
+      [course_id, batch.trim()]
+    );
+    await audit(c, req.user.id, 'course.final_part_assignments.update',
+      'course_final_part_assignment', `${course_id}:${batch.trim()}`, null,
+      { course_teacher_id, part_a_teacher_id, part_b_teacher_id });
+    return { course_id, batch: batch.trim(), course_teacher_id, part_a_teacher_id, part_b_teacher_id };
+  });
+  res.json({ ok: true, assignment: saved });
 });
 
 // Sessional courses: Admin assigns each raw-mark component to its responsible teacher.
@@ -174,7 +300,7 @@ router.get('/sheets', async (req, res) => {
   const status = req.query.status;
   if (status !== undefined && !allowed.includes(status)) throw new ApiError(400, 'Invalid status');
   const { rows } = await pool.query(
-    `select s.id, s.batch, s.status, s.teacher_status, s.examiner_status, s.published_at, c.code, c.title, c.semester_no
+    `select s.id, s.batch, s.status, s.teacher_status, s.examiner_status, s.part_a_status, s.part_b_status, s.published_at, c.code, c.title, c.semester_no
        from result_sheets s join courses c on c.id = s.course_id
       where ($1::sheet_status is null or s.status = $1::sheet_status) order by c.semester_no, c.code`, [status || null]);
   res.json({ sheets: rows });
@@ -183,8 +309,8 @@ router.get('/sheets', async (req, res) => {
 // Calculated preview of every student's result. Nothing is stored or shown to students.
 router.get('/sheets/:id/preview', async (req, res) => {
   const sheet = await S.getSheet(pool, req.params.id);
-  if (sheet.teacher_status !== 'submitted' || sheet.examiner_status !== 'submitted') {
-    throw new ApiError(409, 'Both the course teacher and the examiner must submit first');
+  if (sheet.teacher_status !== 'submitted' || sheet.part_a_status !== 'submitted' || sheet.part_b_status !== 'submitted') {
+    throw new ApiError(409, 'Course Teacher, Part A and Part B must all submit first');
   }
   const { results, issues } = await computeSheetResults(pool, sheet);
   res.json({
@@ -212,14 +338,13 @@ router.post('/sheets/:id/publish', async (req, res) => {
 // from students until the sheet is submitted again and republished.
 router.post('/sheets/:id/correction', async (req, res) => {
   const { component, reason } = req.body || {};
-  if (!['teacher', 'examiner', 'both'].includes(component)) throw new ApiError(400, 'component must be teacher, examiner or both');
+  if (!['teacher', 'part_a', 'part_b', 'both', 'all'].includes(component)) throw new ApiError(400, 'component must be teacher, part_a, part_b, both or all');
   if (typeof reason !== 'string' || reason.trim().length < 10) throw new ApiError(400, 'A reason of at least 10 characters is required');
   await withTx(async (c) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     if (!['submitted', 'published'].includes(sheet.status)) throw new ApiError(409, 'Only a submitted or published sheet can be reopened');
     const sets = [`status='correction'`, 'correction_reason=$2', 'correction_by=$3', 'correction_at=now()'];
-    if (component !== 'examiner') sets.push(`teacher_status='draft'`);
-    if (component !== 'teacher') sets.push(`examiner_status='draft'`);
+    for (const column of correctionStatusColumns(component)) sets.push(`${column}='draft'`);
     await c.query(`update result_sheets set ${sets.join(', ')} where id=$1`, [sheet.id, reason.trim(), req.user.id]);
     if (sheet.course_type === 'sessional') {
       await c.query(
