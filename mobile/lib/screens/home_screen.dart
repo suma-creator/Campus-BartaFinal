@@ -19,6 +19,7 @@ import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'notices_screen.dart';
 import 'question_bank_screen.dart';
+import 'academic_calendar_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -372,7 +373,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       title: Text(_tr(context, 'Academic Calendar')),
                       onTap: () {
                         Navigator.pop(context);
-                        _showModuleMessage('Calendar');
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AcademicCalendarScreen(userRole: 'admin')));
                       },
                     ),
                     ListTile(
@@ -715,7 +716,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 title: _tr(context, 'Academic Calendar'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  _showComingSoon('Academic Calendar');
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AcademicCalendarScreen(userRole: 'student')));
                 },
               ),
               _MoreMenuTile(

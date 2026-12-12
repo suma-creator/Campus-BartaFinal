@@ -38,6 +38,10 @@ class ApiClient {
     return _send('PUT', path, body: body);
   }
 
+  static Future<dynamic> delete(String path) {
+    return _send('DELETE', path);
+  }
+
   static Future<dynamic> postFile(
     String path, {
     required Uint8List bytes,
@@ -125,6 +129,7 @@ class ApiClient {
       final encodedBody = jsonEncode(body ?? {});
       final request = switch (method) {
         'GET' => http.get(uri, headers: headers),
+        'DELETE' => http.delete(uri, headers: headers),
         'PUT' => http.put(uri, headers: headers, body: encodedBody),
         _ => http.post(uri, headers: headers, body: encodedBody),
       };
