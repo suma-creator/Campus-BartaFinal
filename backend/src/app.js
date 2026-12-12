@@ -24,6 +24,9 @@ app.use('/api/notices', requireAuth, require('./routes/notices'));
 // Question Bank and study resources (authenticated roles only).
 app.use('/api/resources', requireAuth, require('./routes/resources'));
 
+// Academic calendar (event management is admin-only in the router).
+app.use('/api/calendar', requireAuth, require('./routes/calendar'));
+
 // Teacher routes
 app.use(
   '/api/sheets',
