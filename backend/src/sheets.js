@@ -22,6 +22,14 @@ async function assignedAssignment(q, sheet, userId, required) {
     throw new ApiError(403, 'You are not assigned to this course for this action');
   }
   if (assignment.role === 'examiner') {
+    // Once independent Part A/B assignments exist, legacy examiner endpoints
+    // must not grant access to the opposite part through course_assignments.
+    const independent = await q.query(
+      'select 1 from course_final_part_assignments where course_id=$1 and batch=$2 limit 1',
+      [sheet.course_id, sheet.batch]);
+    if (independent.rows[0]) {
+      throw new ApiError(403, 'Final-part access is controlled by the independent Part A/Part B assignment');
+    }
     const ct = await q.query(
       `select final_part from course_assignments where course_id=$1 and batch=$2 and role='course_teacher'`,
       [sheet.course_id, sheet.batch]);
