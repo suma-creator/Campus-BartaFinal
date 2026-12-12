@@ -77,7 +77,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
     String courseId = _courses.first['id'].toString();
     String type = 'previous_question';
     bool permission = false;
-    final form = await showDialog<Map<String, dynamic>>(
+    final form = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
