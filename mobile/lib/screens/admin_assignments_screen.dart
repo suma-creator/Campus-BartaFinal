@@ -49,7 +49,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       final responses = await Future.wait([
         ApiClient.get('/admin/courses?department_id=$departmentId&include_inactive=true'),
         ApiClient.get('/admin/users/teachers?department_id=$departmentId'),
-        ApiClient.get('/admin/assignments'),
+        ApiClient.get('/admin/final-part-assignments'),
         ApiClient.get('/admin/component-assignments'),
       ]);
       final courseData = responses[0];
@@ -77,38 +77,31 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
   }
 
   Future<void> _openForm({Map<String, dynamic>? existing}) async {
-    if (_courses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("ICT Department-এর Course Catalogue থেকে কোনো Course পাওয়া যায়নি। Course Management-এ Department 'ICT' নির্বাচন করে তালিকাটি দেখুন।")));
-      return;
-    }
-    if (_teachers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('কোনো active ICT Teacher account পাওয়া যায়নি।')));
+    if (_courses.isEmpty || _teachers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('ICT Course অথবা active Teacher পাওয়া যায়নি।'),
+      ));
       return;
     }
 
-    String? courseId = existing?['course_id']?.toString();
-    courseId ??= _courses.first['id'].toString();
-    String? courseTeacherId = existing?['course_teacher_id']?.toString();
-    courseTeacherId ??= _teachers.first['id'].toString();
-    String? examinerId = existing?['examiner_id']?.toString();
-    final selectedExistingCourse = _courses.firstWhere((c) => c['id'].toString() == courseId, orElse: () => <String, dynamic>{});
-    final initiallySessional = selectedExistingCourse['course_type'] == 'sessional';
-    if (!initiallySessional && examinerId == null && _teachers.length > 1) {
-      examinerId = _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
+    final theoryCourses = _courses.where((c) => c['course_type'] == 'theory').toList();
+    if (theoryCourses.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('কোনো Theory Course পাওয়া যায়নি।')));
+      return;
     }
-    String finalPart = existing?['course_teacher_final_part']?.toString() ?? 'A';
+    String? courseId = existing?['course_id']?.toString() ?? theoryCourses.first['id'].toString();
+    String? ctId = existing?['course_teacher_id']?.toString() ?? _teachers.first['id'].toString();
+    String? partAId = existing?['part_a_teacher_id']?.toString() ?? ctId;
+    String? partBId = existing?['part_b_teacher_id']?.toString() ?? ctId;
     final formKey = GlobalKey<FormState>();
 
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final selected = _courses.firstWhere((c) => c['id'].toString() == courseId, orElse: () => <String, dynamic>{});
-          final sessional = selected['course_type'] == 'sessional';
-          return AlertDialog(
-          title: Text(sessional ? 'Sessional Teacher Assignment' : (existing == null ? 'Assign Teachers' : 'Edit Assignment')),
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(existing == null ? 'Theory Teacher Assignment' : 'Edit Theory Assignment'),
           content: SizedBox(
-            width: 440,
+            width: 460,
             child: Form(
               key: formKey,
               child: SingleChildScrollView(
@@ -116,83 +109,61 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                   DropdownButtonFormField<String>(
                     value: courseId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Course · ICT · Batch 2022–23'),
-                    items: _courses.map((c) => DropdownMenuItem(
-                      value: c['id'].toString(),
-                      child: Text('${c['code']} · ${c['title']}', overflow: TextOverflow.ellipsis),
+                    decoration: const InputDecoration(labelText: 'Theory Course · ICT · Batch 2022–23'),
+                    items: theoryCourses.map((course) => DropdownMenuItem(
+                      value: course['id'].toString(),
+                      child: Text('${course['code']} · ${course['title']}', overflow: TextOverflow.ellipsis),
                     )).toList(),
-                    onChanged: (v) { if (v != null) setDialogState(() { courseId = v; courseTeacherId = null; examinerId = null; }); },
-                    validator: (v) => v == null ? 'Course নির্বাচন করুন' : null,
+                    onChanged: (value) => setDialogState(() => courseId = value),
+                    validator: (value) => value == null ? 'Course নির্বাচন করুন' : null,
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: courseTeacherId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Course Teacher'),
-                    items: _teachers.map((t) => DropdownMenuItem(
-                      value: t['id'].toString(), child: Text('${t['name']} · ${t['login_id']}'),
-                    )).toList(),
-                    onChanged: (v) => setDialogState(() {
-                      courseTeacherId = v;
-                      if (examinerId == courseTeacherId) {
-                        examinerId = _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
-                      }
-                    }),
-                  ),
-                  if (!sessional) ...[
+                  _teacherDropdown('Course Teacher · CT marks & attendance', ctId, (v) => setDialogState(() => ctId = v)),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: examinerId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Examiner'),
-                    items: _teachers.where((t) => t['id'].toString() != courseTeacherId).map((t) => DropdownMenuItem(
-                      value: t['id'].toString(), child: Text('${t['name']} · ${t['login_id']}'),
-                    )).toList(),
-                    onChanged: (v) => setDialogState(() => examinerId = v),
-                  ),
+                  _teacherDropdown('Part A Teacher', partAId, (v) => setDialogState(() => partAId = v)),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: finalPart,
-                    decoration: const InputDecoration(labelText: 'Course Teacher Final Part'),
-                    items: const [
-                      DropdownMenuItem(value: 'A', child: Text('Part A')),
-                      DropdownMenuItem(value: 'B', child: Text('Part B')),
-                    ],
-                    onChanged: (v) { if (v != null) setDialogState(() => finalPart = v); },
+                  _teacherDropdown('Part B Teacher', partBId, (v) => setDialogState(() => partBId = v)),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Part A ও Part B একই শিক্ষককে দেওয়া যাবে। Course Teacher-ও যেকোনো Part পেতে পারেন।',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.gray),
                   ),
-                  const SizedBox(height: 8),
-                  Text('Examiner স্বয়ংক্রিয়ভাবে ${finalPart == 'A' ? 'Part B' : 'Part A'} পাবেন।',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.gray)),
-                  const SizedBox(height: 8),
-                  const Text('শুধু ICT Department-এর 2022–23 Batch-এর জন্য।', style: TextStyle(fontSize: 12)),
-                  ] else ...[
-                    const SizedBox(height: 8),
-                    Text('এই একজন শিক্ষকই Sessional-এর সাতটি component-এর marks দেবেন। Examiner প্রয়োজন নেই.', style: Theme.of(context).textTheme.bodySmall),
-                  ],
                 ]),
               ),
             ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-            FilledButton(onPressed: _saving ? null : () {
-              if (courseTeacherId != null && (sessional || (formKey.currentState!.validate() && courseTeacherId != examinerId && examinerId != null))) {
-                Navigator.pop(dialogContext, true);
-              }
-            }, child: const Text('Save Assignment')),
+            FilledButton(
+              onPressed: _saving ? null : () {
+                if (formKey.currentState!.validate() && ctId != null && partAId != null && partBId != null) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
+              child: const Text('Save Assignment'),
+            ),
           ],
-        );
-      },
-    ));
+        ),
+      ),
+    );
 
     if (saved == true && mounted) {
-      final chosen = _courses.firstWhere((c) => c['id'].toString() == courseId);
-      if (chosen['course_type'] == 'sessional') {
-        await _saveSessional(courseId!, courseTeacherId!);
-      } else {
-        await _save(courseId!, courseTeacherId!, examinerId!, finalPart);
-      }
+      await _save(courseId!, ctId!, partAId!, partBId!);
     }
+  }
+
+  Widget _teacherDropdown(String label, String? value, ValueChanged<String?> onChanged) {
+    return DropdownButtonFormField<String>(
+      value: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: _teachers.map((teacher) => DropdownMenuItem(
+        value: teacher['id'].toString(),
+        child: Text('${teacher['name']} · ${teacher['login_id']}', overflow: TextOverflow.ellipsis),
+      )).toList(),
+      onChanged: onChanged,
+      validator: (v) => v == null ? 'Teacher নির্বাচন করুন' : null,
+    );
   }
 
   Future<void> _saveSessional(String courseId, String teacherId) async {
@@ -213,18 +184,18 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     }
   }
 
-  Future<void> _save(String courseId, String teacherId, String examinerId, String finalPart) async {
+  Future<void> _save(String courseId, String courseTeacherId, String partAId, String partBId) async {
     setState(() { _saving = true; _error = null; });
     try {
-      await ApiClient.post('/admin/assignments', body: {
+      await ApiClient.post('/admin/final-part-assignments', body: {
         'course_id': courseId,
         'batch': '2022-23',
-        'course_teacher_id': teacherId,
-        'course_teacher_final_part': finalPart,
-        'examiner_id': examinerId,
+        'course_teacher_id': courseTeacherId,
+        'part_a_teacher_id': partAId,
+        'part_b_teacher_id': partBId,
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Teacher assignment সংরক্ষণ হয়েছে।')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course Teacher, Part A ও Part B assignment সংরক্ষণ হয়েছে।')));
       await _load();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -257,7 +228,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('ICT · 2022–23 Batch', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 5),
-                      Text('Theory course-এ Course Teacher ও Examiner; Sessional course-এ শুধু একজন Course Teacher সাতটি component-এর দায়িত্বে থাকবেন.',
+                      Text('Theory course-এ Course Teacher, Part A ও Part B-এর দায়িত্ব আলাদাভাবে নির্ধারণ করুন। Sessional course-এর assignment আগের নিয়মে থাকবে.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.gray)),
                       const SizedBox(height: 8),
                       Text('${_assignments.length}টি Course-এ Assignment করা হয়েছে',
