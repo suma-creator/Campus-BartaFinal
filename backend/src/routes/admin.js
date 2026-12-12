@@ -84,6 +84,23 @@ router.post('/assignments', async (req, res) => {
  * Course Teacher remains responsible for CT marks/attendance; Part A and B
  * ownership is stored separately and can point to the same teacher.
  */
+// Distinct academic batches used by active students or existing result sheets.
+router.get('/batches', async (req, res) => {
+  const { rows } = await pool.query(
+    `select batch
+       from (
+         select batch from users
+          where role='student' and status='active' and deleted_at is null
+            and batch is not null and btrim(batch) <> ''
+         union
+         select batch from result_sheets
+          where batch is not null and btrim(batch) <> ''
+       ) available_batches
+      order by batch desc`
+  );
+  res.json({ batches: rows.map((row) => row.batch) });
+});
+
 router.get('/final-part-assignments', async (req, res) => {
   const { rows } = await pool.query(
     `select s.course_id, s.batch, c.code, c.title,
