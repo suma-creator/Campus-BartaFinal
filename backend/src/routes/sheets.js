@@ -153,7 +153,7 @@ router.post('/:id/attendance', async (req, res) => {
       .map((r) => ({ student_id: r.student_id, from: old.has(r.student_id) ? old.get(r.student_id) : null, to: r.present }));
     await audit(c, req.user.id, old.size ? 'attendance.correct' : 'attendance.record', 'attendance',
       `${sheet.id}:${classDate}:${classNo}`, null, { changes });
-  });
+  }, req.user.id);
   res.json({ ok: true });
 });
 
