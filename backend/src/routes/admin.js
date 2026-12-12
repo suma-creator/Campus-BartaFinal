@@ -282,7 +282,7 @@ router.get('/sheets', async (req, res) => {
   const status = req.query.status;
   if (status !== undefined && !allowed.includes(status)) throw new ApiError(400, 'Invalid status');
   const { rows } = await pool.query(
-    `select s.id, s.batch, s.status, s.teacher_status, s.examiner_status, s.published_at, c.code, c.title, c.semester_no
+    `select s.id, s.batch, s.status, s.teacher_status, s.examiner_status, s.part_a_status, s.part_b_status, s.published_at, c.code, c.title, c.semester_no
        from result_sheets s join courses c on c.id = s.course_id
       where ($1::sheet_status is null or s.status = $1::sheet_status) order by c.semester_no, c.code`, [status || null]);
   res.json({ sheets: rows });
@@ -291,8 +291,8 @@ router.get('/sheets', async (req, res) => {
 // Calculated preview of every student's result. Nothing is stored or shown to students.
 router.get('/sheets/:id/preview', async (req, res) => {
   const sheet = await S.getSheet(pool, req.params.id);
-  if (sheet.teacher_status !== 'submitted' || sheet.examiner_status !== 'submitted') {
-    throw new ApiError(409, 'Both the course teacher and the examiner must submit first');
+  if (sheet.teacher_status !== 'submitted' || sheet.part_a_status !== 'submitted' || sheet.part_b_status !== 'submitted') {
+    throw new ApiError(409, 'Course Teacher, Part A and Part B must all submit first');
   }
   const { results, issues } = await computeSheetResults(pool, sheet);
   res.json({
