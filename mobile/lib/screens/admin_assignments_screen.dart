@@ -12,6 +12,8 @@ class AdminAssignmentsScreen extends StatefulWidget {
 
 class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
   List<Map<String, dynamic>> _courses = [];
+  List<String> _batches = [];
+  String? _selectedBatch;
   List<Map<String, dynamic>> _teachers = [];
   List<Map<String, dynamic>> _assignments = [];
   List<Map<String, dynamic>> _componentAssignments = [];
@@ -51,15 +53,18 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
         ApiClient.get('/admin/users/teachers?department_id=$departmentId'),
         ApiClient.get('/admin/final-part-assignments'),
         ApiClient.get('/admin/component-assignments'),
+        ApiClient.get('/admin/batches'),
       ]);
       final courseData = responses[0];
       final teacherData = responses[1];
       final assignmentData = responses[2];
       final componentData = responses[3];
+      final batchData = responses[4];
       if (courseData is! Map || courseData['courses'] is! List ||
           teacherData is! Map || teacherData['teachers'] is! List ||
           assignmentData is! Map || assignmentData['assignments'] is! List ||
-          componentData is! Map || componentData['assignments'] is! List) {
+          componentData is! Map || componentData['assignments'] is! List ||
+          batchData is! Map || batchData['batches'] is! List) {
         throw ApiException('Assignment data সঠিকভাবে পাওয়া যায়নি।');
       }
       if (!mounted) return;
@@ -68,6 +73,10 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
         _teachers = (teacherData['teachers'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _assignments = (assignmentData['assignments'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
         _componentAssignments = (componentData['assignments'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _batches = (batchData['batches'] as List).map((e) => e.toString()).toList();
+        if (_selectedBatch == null || !_batches.contains(_selectedBatch)) {
+          _selectedBatch = _batches.isEmpty ? null : _batches.first;
+        }
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -89,6 +98,11 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('কোনো Theory Course পাওয়া যায়নি।')));
       return;
     }
+    if (_batches.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('কোনো active student batch পাওয়া যায়নি।')));
+      return;
+    }
+    String? batch = existing?['batch']?.toString() ?? _selectedBatch ?? _batches.first;
     String? courseId = existing?['course_id']?.toString() ?? theoryCourses.first['id'].toString();
     String? ctId = existing?['course_teacher_id']?.toString() ?? _teachers.first['id'].toString();
     String? partAId = existing?['part_a_teacher_id']?.toString() ?? ctId;
@@ -107,9 +121,18 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   DropdownButtonFormField<String>(
+                    value: batch,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Student Batch'),
+                    items: _batches.map((item) => DropdownMenuItem(value: item, child: Text(item))).toList(),
+                    onChanged: (value) => setDialogState(() => batch = value),
+                    validator: (value) => value == null ? 'Batch নির্বাচন করুন' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
                     value: courseId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Theory Course · ICT · Batch 2022–23'),
+                    decoration: const InputDecoration(labelText: 'Theory Course · ICT'),
                     items: theoryCourses.map((course) => DropdownMenuItem(
                       value: course['id'].toString(),
                       child: Text('${course['code']} · ${course['title']}', overflow: TextOverflow.ellipsis),
@@ -148,7 +171,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     );
 
     if (saved == true && mounted) {
-      await _save(courseId!, ctId!, partAId!, partBId!);
+      await _save(courseId!, batch!, ctId!, partAId!, partBId!);
     }
   }
 
@@ -166,17 +189,18 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     );
   }
 
-  Future<void> _save(String courseId, String courseTeacherId, String partAId, String partBId) async {
+  Future<void> _save(String courseId, String batch, String courseTeacherId, String partAId, String partBId) async {
     setState(() { _saving = true; _error = null; });
     try {
       await ApiClient.post('/admin/final-part-assignments', body: {
         'course_id': courseId,
-        'batch': '2022-23',
+        'batch': batch,
         'course_teacher_id': courseTeacherId,
         'part_a_teacher_id': partAId,
         'part_b_teacher_id': partBId,
       });
       if (!mounted) return;
+      setState(() => _selectedBatch = batch);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Course Teacher, Part A ও Part B assignment সংরক্ষণ হয়েছে।')));
       await _load();
     } catch (e) {
@@ -190,7 +214,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Teacher Assignment · 2022–23'),
+        title: Text('Teacher Assignment${_selectedBatch == null ? '' : ' · $_selectedBatch'}'),
         actions: [IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh))],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -208,7 +232,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                   Card(child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('ICT · 2022–23 Batch', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                      Text('ICT · ${_selectedBatch ?? 'No batch'} Batch', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 5),
                       Text('Theory course-এ Course Teacher, Part A ও Part B-এর দায়িত্ব আলাদাভাবে নির্ধারণ করুন। Sessional course-এর assignment আগের নিয়মে থাকবে.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.gray)),
@@ -221,12 +245,21 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   ),
-                  if (_assignments.isEmpty)
+                  if (_batches.isNotEmpty) ...[
+                    DropdownButtonFormField<String>(
+                      value: _selectedBatch,
+                      decoration: const InputDecoration(labelText: 'Batch নির্বাচন করুন'),
+                      items: _batches.map((batch) => DropdownMenuItem(value: batch, child: Text(batch))).toList(),
+                      onChanged: (value) => setState(() => _selectedBatch = value),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (_assignments.where((a) => a['batch']?.toString() == _selectedBatch).isEmpty)
                     const Card(child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text('এখনো কোনো Teacher Assignment নেই। অন্তত ২টি ICT Teacher Account এবং Course তৈরি হলে Assignment শুরু করুন।'),
                     )),
-                  ..._assignments.map((a) => Card(
+                  ..._assignments.where((a) => a['batch']?.toString() == _selectedBatch).map((a) => Card(
                     child: ListTile(
                       leading: CircleAvatar(backgroundColor: AppColors.primary.withOpacity(.2),
                         child: const Icon(Icons.menu_book_outlined, color: AppColors.charcoal)),
@@ -238,7 +271,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                   )),
                   ..._componentAssignments
                       .where((a) =>
-                          a['batch']?.toString() == '2022-23' &&
+                          a['batch']?.toString() == _selectedBatch &&
                           a['component_key'] == 'assignment_lab_report')
                       .map((assigned) => Card(
                             child: ListTile(
