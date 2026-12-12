@@ -29,3 +29,27 @@ test('theory sheet cannot publish until CT, Part A, and Part B are all submitted
     });
   }
 });
+
+
+test('sessional publish keeps the legacy teacher/examiner submission gate', async () => {
+  let queried = false;
+  const client = {
+    query: async () => {
+      queried = true;
+      throw new Error('publish gate should reject before database writes');
+    },
+  };
+  await assert.rejects(
+    publishSheet(client, {
+      course_type: 'sessional',
+      status: 'submitted',
+      teacher_status: 'submitted',
+      examiner_status: 'draft',
+      part_a_status: 'draft',
+      part_b_status: 'draft',
+    }, 'admin-id'),
+    (error) => error instanceof ApiError && error.status === 409 &&
+      /fully submitted sheet/.test(error.message)
+  );
+  assert.equal(queried, false);
+});
