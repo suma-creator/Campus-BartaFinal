@@ -22,8 +22,8 @@ ON CONFLICT (course_id, batch, part) DO NOTHING;
 
 -- Final parts now have independent submission and correction locks.
 ALTER TABLE result_sheets
-  ADD COLUMN IF NOT EXISTS part_a_status sheet_status NOT NULL DEFAULT 'draft',
-  ADD COLUMN IF NOT EXISTS part_b_status sheet_status NOT NULL DEFAULT 'draft',
+  ADD COLUMN IF NOT EXISTS part_a_status component_status NOT NULL DEFAULT 'draft',
+  ADD COLUMN IF NOT EXISTS part_b_status component_status NOT NULL DEFAULT 'draft',
   ADD COLUMN IF NOT EXISTS part_a_submitted_at timestamptz,
   ADD COLUMN IF NOT EXISTS part_b_submitted_at timestamptz;
 
