@@ -320,14 +320,15 @@ router.post('/sheets/:id/publish', async (req, res) => {
 // from students until the sheet is submitted again and republished.
 router.post('/sheets/:id/correction', async (req, res) => {
   const { component, reason } = req.body || {};
-  if (!['teacher', 'examiner', 'both'].includes(component)) throw new ApiError(400, 'component must be teacher, examiner or both');
+  if (!['teacher', 'part_a', 'part_b', 'both', 'all'].includes(component)) throw new ApiError(400, 'component must be teacher, part_a, part_b, both or all');
   if (typeof reason !== 'string' || reason.trim().length < 10) throw new ApiError(400, 'A reason of at least 10 characters is required');
   await withTx(async (c) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     if (!['submitted', 'published'].includes(sheet.status)) throw new ApiError(409, 'Only a submitted or published sheet can be reopened');
     const sets = [`status='correction'`, 'correction_reason=$2', 'correction_by=$3', 'correction_at=now()'];
-    if (component !== 'examiner') sets.push(`teacher_status='draft'`);
-    if (component !== 'teacher') sets.push(`examiner_status='draft'`);
+    if (component === 'teacher' || component === 'both' || component === 'all') sets.push(`teacher_status='draft'`);
+    if (component === 'part_a' || component === 'both' || component === 'all') sets.push(`part_a_status='draft'`);
+    if (component === 'part_b' || component === 'both' || component === 'all') sets.push(`part_b_status='draft'`);
     await c.query(`update result_sheets set ${sets.join(', ')} where id=$1`, [sheet.id, reason.trim(), req.user.id]);
     if (sheet.course_type === 'sessional') {
       await c.query(
