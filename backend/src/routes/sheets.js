@@ -44,7 +44,7 @@ router.get('/:id', async (req, res) => {
   const role = assignment.role;
   const finalField = `part_${assignment.final_part.toLowerCase()}`;
   const roster = await S.loadRoster(pool, sheet);
-  const cols = role === 'course_teacher' ? CFG.CT_FIELDS.join(', ') : finalField;
+  const cols = role === 'course_teacher' ? [...CFG.CT_FIELDS, finalField].join(', ') : finalField;
   const marks = new Map((await pool.query(`select student_id, ${cols} from marks where sheet_id = $1`, [sheet.id]))
     .rows.map(({ student_id, ...rest }) => [student_id, rest]));
   const att = role === 'course_teacher' ? await S.attendanceCounts(pool, sheet.id) : null;
