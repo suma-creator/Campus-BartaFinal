@@ -186,8 +186,8 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                             isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Assigned theory course', border: OutlineInputBorder()),
                             items: _assignments.map((item) => DropdownMenuItem(
-                              value: item.id,
-                              child: Text('${item.code} • ${item.role == 'course_teacher' ? 'Course Teacher' : 'Examiner'} (${item.batch})', overflow: TextOverflow.ellipsis),
+                              value: item.key,
+                              child: Text('${item.code} • ${item.independentFinalPart ? 'Final Part ${item.finalPart} Teacher' : (item.role == 'course_teacher' ? 'Course Teacher' : 'Examiner')} (${item.batch})', overflow: TextOverflow.ellipsis),
                             )).toList(),
                             onChanged: (value) {
                               if (value == null) return;
