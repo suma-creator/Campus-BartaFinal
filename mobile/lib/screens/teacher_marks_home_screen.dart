@@ -36,7 +36,7 @@ class TeacherMarksHomeScreen extends StatelessWidget {
           const SizedBox(height: 14),
           _MarksModuleCard(
             icon: Icons.science_outlined,
-            title: 'Sessional Component Marks',
+            title: 'Marks',
             subtitle: 'Upload Excel for your assigned component only. Attendance is calculated from class records.',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
