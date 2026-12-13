@@ -7,8 +7,14 @@ import 'package:path_provider/path_provider.dart';
 import 'api_client.dart';
 
 class ExcelMarksService {
-  static Future<void> downloadTemplate(String sheetId, {String? componentKey}) async {
-    final query = componentKey == null ? '' : '?component_key=$componentKey';
+  static Future<void> downloadTemplate(String sheetId, {String? componentKey, String? part}) async {
+    final queryParameters = <String, String>{
+      if (componentKey != null) 'component_key': componentKey,
+      if (part != null) 'part': part.toUpperCase(),
+    };
+    final query = queryParameters.isEmpty
+        ? ''
+        : '?${queryParameters.entries.map((entry) => '${entry.key}=${Uri.encodeQueryComponent(entry.value)}').join('&')}';
     final bytes = await ApiClient.getBytes('/sheets/$sheetId/excel-template$query');
     final directory = await getApplicationDocumentsDirectory();
     final file = File('${directory.path}/campus_barta_marks_$sheetId.xlsx');
@@ -24,9 +30,17 @@ class ExcelMarksService {
     required Uint8List bytes,
     required String filename,
     String? componentKey,
+    String? part,
   }) async {
+    final queryParameters = <String, String>{
+      if (componentKey != null) 'component_key': componentKey,
+      if (part != null) 'part': part.toUpperCase(),
+    };
+    final query = queryParameters.isEmpty
+        ? ''
+        : '?${queryParameters.entries.map((entry) => '${entry.key}=${Uri.encodeQueryComponent(entry.value)}').join('&')}';
     final response = await ApiClient.postFile(
-      '/sheets/$sheetId/excel-preview${componentKey == null ? '' : '?component_key=$componentKey'}',
+      '/sheets/$sheetId/excel-preview$query',
       bytes: bytes,
       filename: filename,
     );
