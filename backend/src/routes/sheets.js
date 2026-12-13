@@ -66,7 +66,7 @@ async function saveMarks(req, res, { role, statusCol, courseTeacher = false }) {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     const assignment = await S.assignedAssignment(c, sheet, req.user.id, role);
     const finalField = `part_${assignment.final_part.toLowerCase()}`;
-    const fields = courseTeacher ? CFG.CT_FIELDS : [finalField];
+    const fields = courseTeacher ? [...CFG.CT_FIELDS, finalField] : [finalField];
     const entries = parseEntries(req.body && req.body.entries, fields);
     if (sheet[statusCol] !== 'draft') throw new ApiError(409, LOCKED_MSG);
     const ids = new Set((await S.loadRoster(c, sheet)).map((r) => r.id));
@@ -289,7 +289,9 @@ router.post('/:id/submit', async (req, res) => {
       if (isTeacher) {
         const ctCount = CFG.CT_FIELDS.filter((k) => m[k] !== null && m[k] !== undefined).length;
         if (ctCount < CFG.CT_BEST) problems.push({ login_id: s.login_id, problem: `Needs at least ${CFG.CT_BEST} CT/Assignment marks` });
-        // Final-exam parts are submitted independently by their assigned teachers.
+        if (m[finalField] === null || m[finalField] === undefined) {
+          problems.push({ login_id: s.login_id, problem: `Part ${assignment.final_part} missing` });
+        }
         if (!att.get(s.id)) problems.push({ login_id: s.login_id, problem: 'No attendance records' });
       } else if (m[finalField] === null || m[finalField] === undefined) {
         problems.push({ login_id: s.login_id, problem: `Part ${assignment.final_part} missing` });
@@ -298,12 +300,9 @@ router.post('/:id/submit', async (req, res) => {
     if (problems.length) throw new ApiError(422, 'Cannot submit: marks are incomplete', problems.slice(0, 50));
     const tsCol = isTeacher ? 'teacher_submitted_at' : 'examiner_submitted_at';
     await c.query(`update result_sheets set ${statusCol}='submitted', ${tsCol}=now() where id=$1`, [sheet.id]);
-    if (isTeacher) {
-      const parts = await c.query('select part_a_status, part_b_status from result_sheets where id=$1', [sheet.id]);
-      if (parts.rows[0]?.part_a_status === 'submitted' && parts.rows[0]?.part_b_status === 'submitted') {
-        await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
-      }
-    } else if (sheet.teacher_status === 'submitted') {
+    if (isTeacher && sheet.examiner_status === 'submitted') {
+      await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
+    } else if (!isTeacher && sheet.teacher_status === 'submitted') {
       await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
     }
     await audit(c, req.user.id, 'sheet.submit', 'result_sheet', sheet.id, null, { role, final_part: assignment.final_part });
