@@ -532,11 +532,20 @@ async function getExcelAssignment(sheet, userId, componentKey, part) {
     return { ...rows[0], role: 'sessional_teacher' };
   }
 
-  // Prefer a regular course assignment when the teacher is a Course Teacher
-  // or Examiner. The optional ?part=A/B parameter is only for teachers who
-  // have an independent course_final_part_assignments record and no regular
-  // course_assignments record. Otherwise a Course Teacher's template would
-  // incorrectly contain only Final A/B and omit CT-1..CT-4.
+  // Explicit part selection means independent Final Part A/B assignment.
+  // Check it first because a teacher may also have a regular course assignment.
+  const finalPart = String(part || '').toUpperCase();
+  if (finalPart === 'A' || finalPart === 'B') {
+    const { rows } = await pool.query(
+      'select part from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+      [sheet.course_id, sheet.batch, userId, finalPart]
+    );
+    if (rows[0]) {
+      if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
+      return { role: 'final_part_teacher', final_part: finalPart };
+    }
+  }
+
   const regular = await pool.query(
     'select role, final_part from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3',
     [sheet.course_id, sheet.batch, userId]
@@ -547,19 +556,7 @@ async function getExcelAssignment(sheet, userId, componentKey, part) {
     if (status !== 'draft') throw new ApiError(409, LOCKED_MSG);
     return assignment;
   }
-
-  const finalPart = String(part || '').toUpperCase();
-  if (finalPart === 'A' || finalPart === 'B') {
-    const { rows } = await pool.query(
-      'select part, teacher_id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
-      [sheet.course_id, sheet.batch, userId, finalPart]
-    );
-    if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${finalPart}`);
-    if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
-    return { role: 'final_part_teacher', final_part: finalPart };
-  }
-
-  throw new ApiError(403, 'You are not assigned to this course for Excel marks upload');
+  throw new ApiError(403, finalPart ? `You are not assigned to Part ${finalPart}` : 'You are not assigned to this course for Excel marks upload');
 }
 
 function excelFilename(sheet, assignment) {

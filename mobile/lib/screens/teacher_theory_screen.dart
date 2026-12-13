@@ -25,8 +25,8 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       _assignments = await TheoryMarksService.loadAssignments();
-      if (!_assignments.any((item) => item.id == _selectedId)) {
-        _selectedId = _assignments.isEmpty ? null : _assignments.first.id;
+      if (!_assignments.any((item) => item.key == _selectedId)) {
+        _selectedId = _assignments.isEmpty ? null : _assignments.first.key;
       }
       if (_selectedId != null) {
         await _loadSheet(showLoader: false);
@@ -41,11 +41,12 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
   }
 
   Future<void> _loadSheet({bool showLoader = true}) async {
-    final id = _selectedId;
-    if (id == null) return;
+    final matches = _assignments.where((item) => item.key == _selectedId);
+    if (matches.isEmpty) return;
+    final selected = matches.first;
     if (showLoader) setState(() { _loading = true; _error = null; });
     try {
-      final detail = await TheoryMarksService.loadSheet(id);
+      final detail = await TheoryMarksService.loadSheet(selected);
       if (mounted) setState(() => _detail = detail);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -62,7 +63,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
       // This screen loads regular course_assignments (/sheets/mine).
       // Do not pass detail.finalPart here: the backend interprets ?part=A/B
       // as an independent final-part-teacher assignment and omits CT columns.
-      await ExcelMarksService.downloadTemplate(detail.id);
+      await ExcelMarksService.downloadTemplate(detail.id, part: detail.independentFinalPart ? detail.finalPart : null);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
@@ -86,6 +87,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
       // Passing finalPart would switch the API to the independent final-part flow.
       final preview = await ExcelMarksService.preview(
         sheetId: detail.id, bytes: bytes, filename: file.name,
+        part: detail.independentFinalPart ? detail.finalPart : null,
       );
       if (!mounted) return;
       final columns = (preview['columns'] as List? ?? const [])
@@ -126,7 +128,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
   Future<void> _submit() async {
     final detail = _detail;
     if (detail == null || detail.locked) return;
-    final role = detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner';
+    final role = detail.independentFinalPart ? 'Final Part ${detail.finalPart} Teacher' : (detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -141,7 +143,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     if (confirmed != true) return;
     setState(() => _saving = true);
     try {
-      await TheoryMarksService.submit(detail.id);
+      await TheoryMarksService.submit(detail);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Marks submitted and locked.')));
       await _loadAssignments();
@@ -206,8 +208,8 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                                 Text(detail.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                                 Wrap(spacing: 8, children: [
                                   Chip(label: Text('Batch ${detail.batch}')),
-                                  Chip(label: Text(detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner')),
-                                  Chip(label: Text('Final ${detail.finalPart}')),
+                                  Chip(label: Text(detail.independentFinalPart ? 'Final Part Teacher' : (detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner'))),
+                                  if (!detail.independentFinalPart) Chip(label: Text('Final ${detail.finalPart}')),
                                   Chip(label: Text(detail.locked ? 'Locked' : 'Draft')),
                                 ]),
                               ]),
@@ -228,7 +230,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                               ),
                               const Padding(
                                 padding: EdgeInsets.only(top: 8),
-                                child: Text('Course Teacher: CT-1 to CT-4 and assigned final part. Examiner: only the other final part. Attendance is calculated separately.', style: TextStyle(color: AppColors.gray)),
+                                child: Text('Course Teacher: CT-1 to CT-4. Final Part A/B teachers: only their assigned final part. Attendance is calculated separately.', style: TextStyle(color: AppColors.gray)),
                               ),
                               const SizedBox(height: 14),
                               Text('Course roster · ${detail.students.length} students', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),

@@ -1,114 +1,75 @@
 import 'api_client.dart';
 
 class TheoryAssignment {
-  final String id;
-  final String batch;
-  final String status;
-  final String teacherStatus;
-  final String examinerStatus;
-  final String code;
-  final String title;
+  final String id, batch, status, code, title, role, finalPart;
   final double credit;
-  final String role;
-  final String finalPart;
+  final bool independentFinalPart, locked;
+  const TheoryAssignment({required this.id, required this.batch, required this.status, required this.code,
+    required this.title, required this.credit, required this.role, required this.finalPart,
+    required this.independentFinalPart, required this.locked});
+  String get key => '$id:${independentFinalPart ? 'part-$finalPart' : role}';
 
-  const TheoryAssignment({
-    required this.id,
-    required this.batch,
-    required this.status,
-    required this.teacherStatus,
-    required this.examinerStatus,
-    required this.code,
-    required this.title,
-    required this.credit,
-    required this.role,
-    required this.finalPart,
-  });
-
-  factory TheoryAssignment.fromJson(Map<String, dynamic> json) =>
-      TheoryAssignment(
-        id: json['id'].toString(),
-        batch: json['batch'].toString(),
-        status: json['status'].toString(),
-        teacherStatus: json['teacher_status'].toString(),
-        examinerStatus: json['examiner_status'].toString(),
-        code: json['code'].toString(),
-        title: json['title'].toString(),
-        credit: (json['credit'] as num?)?.toDouble() ?? 0,
-        role: json['role'].toString(),
-        finalPart: json['final_part'].toString(),
-      );
-
-  bool get locked =>
-      (role == 'course_teacher' ? teacherStatus : examinerStatus) != 'draft';
-  String get finalPartLabel => 'Part $finalPart';
+  factory TheoryAssignment.fromJson(Map<String, dynamic> json, {bool independent = false}) {
+    final part = (independent ? json['part'] : json['final_part']).toString();
+    final role = independent ? 'final_part_teacher' : json['role'].toString();
+    final status = independent ? json['part_${part.toLowerCase()}_status'].toString() : json['status'].toString();
+    final locked = independent ? status != 'draft' :
+      (role == 'course_teacher' ? json['teacher_status'] : json['examiner_status']).toString() != 'draft';
+    return TheoryAssignment(id: json['id'].toString(), batch: json['batch'].toString(), status: status,
+      code: json['code'].toString(), title: json['title'].toString(),
+      credit: (json['credit'] as num?)?.toDouble() ?? 0, role: role, finalPart: part,
+      independentFinalPart: independent, locked: locked);
+  }
 }
 
 class TheorySheetDetail {
-  final String id;
-  final String batch;
-  final String role;
-  final String finalPart;
-  final bool locked;
-  final String code;
-  final String title;
+  final String id, batch, role, finalPart, code, title;
   final double credit;
+  final bool locked, independentFinalPart;
   final List<Map<String, dynamic>> students;
-
-  const TheorySheetDetail({
-    required this.id,
-    required this.batch,
-    required this.role,
-    required this.finalPart,
-    required this.locked,
-    required this.code,
-    required this.title,
-    required this.credit,
-    required this.students,
-  });
-
+  const TheorySheetDetail({required this.id, required this.batch, required this.role, required this.finalPart,
+    required this.locked, required this.code, required this.title, required this.credit,
+    required this.students, required this.independentFinalPart});
   List<String> get markFields => role == 'course_teacher'
-      ? ['ct1', 'ct2', 'ct3', 'ct4', 'part_${finalPart.toLowerCase()}']
-      : ['part_${finalPart.toLowerCase()}'];
+      ? ['ct1', 'ct2', 'ct3', 'ct4'] : ['part_${finalPart.toLowerCase()}'];
 
-  factory TheorySheetDetail.fromJson(Map<String, dynamic> json) {
+  factory TheorySheetDetail.fromJson(Map<String, dynamic> json, {bool independent = false}) {
     final sheet = Map<String, dynamic>.from(json['sheet'] as Map);
     final course = Map<String, dynamic>.from(sheet['course'] as Map);
-    return TheorySheetDetail(
-      id: sheet['id'].toString(),
-      batch: sheet['batch'].toString(),
-      role: sheet['my_role'].toString(),
-      finalPart: sheet['my_final_part'].toString(),
-      locked: sheet['locked'] == true,
-      code: course['code'].toString(),
-      title: course['title'].toString(),
+    final part = (independent ? sheet['part'] : sheet['my_final_part']).toString();
+    return TheorySheetDetail(id: sheet['id'].toString(), batch: sheet['batch'].toString(),
+      role: independent ? 'final_part_teacher' : sheet['my_role'].toString(), finalPart: part,
+      locked: sheet['locked'] == true, code: course['code'].toString(), title: course['title'].toString(),
       credit: (course['credit'] as num?)?.toDouble() ?? 0,
-      students: (json['students'] as List)
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList(),
-    );
+      students: (json['students'] as List).map((x) => Map<String, dynamic>.from(x as Map)).toList(),
+      independentFinalPart: independent);
   }
 }
 
 class TheoryMarksService {
   static Future<List<TheoryAssignment>> loadAssignments() async {
-    final data = await ApiClient.get('/sheets/mine');
-    if (data is! Map || data['sheets'] is! List) {
+    final responses = await Future.wait([ApiClient.get('/sheets/mine'), ApiClient.get('/sheets/final-parts/mine')]);
+    final regular = responses[0], independent = responses[1];
+    if (regular is! Map || regular['sheets'] is! List || independent is! Map || independent['assignments'] is! List) {
       throw ApiException('Could not read your theory course assignments.');
     }
-    return (data['sheets'] as List)
-        .map((item) => TheoryAssignment.fromJson(
-            Map<String, dynamic>.from(item as Map)))
-        .toList();
+    return [
+      ...(regular['sheets'] as List).map((x) => TheoryAssignment.fromJson(Map<String, dynamic>.from(x as Map))),
+      ...(independent['assignments'] as List).map((x) => TheoryAssignment.fromJson(Map<String, dynamic>.from(x as Map), independent: true)),
+    ];
   }
-
-  static Future<TheorySheetDetail> loadSheet(String id) async {
-    final data = await ApiClient.get('/sheets/$id');
+  static Future<TheorySheetDetail> loadSheet(TheoryAssignment assignment) async {
+    final path = assignment.independentFinalPart
+      ? '/sheets/final-parts/${assignment.id}?part=${assignment.finalPart}' : '/sheets/${assignment.id}';
+    final data = await ApiClient.get(path);
     if (data is! Map) throw ApiException('Could not read the theory marks sheet.');
-    return TheorySheetDetail.fromJson(Map<String, dynamic>.from(data));
+    return TheorySheetDetail.fromJson(Map<String, dynamic>.from(data), independent: assignment.independentFinalPart);
   }
-
-  static Future<void> submit(String id) async {
-    await ApiClient.post('/sheets/$id/submit');
+  static Future<void> submit(TheorySheetDetail detail) async {
+    if (detail.independentFinalPart) {
+      await ApiClient.post('/sheets/final-parts/${detail.id}/submit', body: {'part': detail.finalPart});
+    } else {
+      await ApiClient.post('/sheets/${detail.id}/submit');
+    }
   }
 }
