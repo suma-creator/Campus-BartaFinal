@@ -62,8 +62,17 @@ async function computeSessionalSheetResults(c, sheet) {
 
 /** Freezes the calculated results into `results` and marks the sheet published. */
 async function publishSheet(c, sheet, adminId) {
-  if (sheet.status !== 'submitted' || sheet.teacher_status !== 'submitted' || sheet.examiner_status !== 'submitted') {
-    throw new ApiError(409, 'Only a fully submitted sheet can be published');
+  // Sessional courses keep their existing component-submission workflow.
+  // Only theory sheets use the independent Course Teacher / Part A / Part B gate.
+  const fullySubmitted = sheet.course_type === 'sessional'
+    ? sheet.status === 'submitted' && sheet.teacher_status === 'submitted' && sheet.examiner_status === 'submitted'
+    : sheet.status === 'submitted' && sheet.teacher_status === 'submitted' &&
+      sheet.part_a_status === 'submitted' && sheet.part_b_status === 'submitted';
+  if (!fullySubmitted) {
+    const message = sheet.course_type === 'sessional'
+      ? 'Only a fully submitted sheet can be published'
+      : 'Course Teacher, Part A and Part B must all submit before publishing';
+    throw new ApiError(409, message);
   }
   const { results, issues } = await computeSheetResults(c, sheet);
   if (issues.length) throw new ApiError(422, 'Sheet has incomplete data', issues.slice(0, 50));
