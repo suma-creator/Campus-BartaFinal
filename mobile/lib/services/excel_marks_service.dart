@@ -38,10 +38,29 @@ class ExcelMarksService {
 
   static Future<void> savePreview(Map<String, dynamic> preview) async {
     final target = preview['target'];
-    final entries = preview['entries'];
-    if (target is! String || entries is! List) {
+    final rawEntries = preview['entries'];
+    if (target is! String || rawEntries is! List || rawEntries.isEmpty) {
       throw ApiException('The Excel preview is incomplete. Please upload again.');
     }
+
+    // Theory and final-part preview rows contain marks under a nested "values"
+    // object, while the marks API expects each mark field at the entry's top level.
+    // Sessional component rows already use the API's {student_id, mark} shape.
+    final entries = preview['course_type'] == 'theory'
+        ? rawEntries.map((rawEntry) {
+            if (rawEntry is! Map ||
+                rawEntry['student_id'] is! String ||
+                rawEntry['values'] is! Map ||
+                (rawEntry['values'] as Map).isEmpty) {
+              throw ApiException('The Excel preview contains an invalid marks row. Please upload again.');
+            }
+            return <String, dynamic>{
+              'student_id': rawEntry['student_id'],
+              ...Map<String, dynamic>.from(rawEntry['values'] as Map),
+            };
+          }).toList()
+        : rawEntries;
+
     await ApiClient.put(
       target,
       body: {'entries': entries},
