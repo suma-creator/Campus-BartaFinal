@@ -3,10 +3,17 @@ const assert = require('node:assert/strict');
 const { columnsFor, parseMark, createTemplate, parseWorkbook, THEORY_MAX, SESSIONAL_MAX } = require('../src/excelMarks');
 const { ApiError } = require('../src/errors');
 
-test('Theory Course Teacher receives CT and only assigned final-part columns', () => {
+test('Theory Course Teacher receives only CT columns', () => {
   assert.deepEqual(
     columnsFor('theory', { role: 'course_teacher', final_part: 'A' }),
-    ['ct1', 'ct2', 'ct3', 'ct4', 'part_a']
+    ['ct1', 'ct2', 'ct3', 'ct4']
+  );
+});
+
+test('Independent final-part teacher receives only their assigned final-part column', () => {
+  assert.deepEqual(
+    columnsFor('theory', { role: 'final_part_teacher', final_part: 'A' }),
+    ['part_a']
   );
 });
 
