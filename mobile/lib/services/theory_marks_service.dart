@@ -31,7 +31,8 @@ class TheorySheetDetail {
     required this.locked, required this.code, required this.title, required this.credit,
     required this.students, required this.independentFinalPart});
   List<String> get markFields => role == 'course_teacher'
-      ? ['ct1', 'ct2', 'ct3', 'ct4'] : ['part_${finalPart.toLowerCase()}'];
+      ? ['ct1', 'ct2', 'ct3', 'ct4', 'part_${finalPart.toLowerCase()}']
+      : ['part_${finalPart.toLowerCase()}'];
 
   factory TheorySheetDetail.fromJson(Map<String, dynamic> json, {bool independent = false}) {
     final sheet = Map<String, dynamic>.from(json['sheet'] as Map);
