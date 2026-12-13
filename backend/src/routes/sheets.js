@@ -540,10 +540,9 @@ async function getExcelAssignment(sheet, userId, componentKey, part) {
       'select part from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
       [sheet.course_id, sheet.batch, userId, finalPart]
     );
-    if (rows[0]) {
-      if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
-      return { role: 'final_part_teacher', final_part: finalPart };
-    }
+    if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${finalPart}`);
+    if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return { role: 'final_part_teacher', final_part: finalPart };
   }
 
   const regular = await pool.query(

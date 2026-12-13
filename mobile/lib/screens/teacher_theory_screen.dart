@@ -60,9 +60,6 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     if (detail == null || detail.locked) return;
     setState(() => _downloading = true);
     try {
-      // This screen loads regular course_assignments (/sheets/mine).
-      // Do not pass detail.finalPart here: the backend interprets ?part=A/B
-      // as an independent final-part-teacher assignment and omits CT columns.
       await ExcelMarksService.downloadTemplate(detail.id, part: detail.independentFinalPart ? detail.finalPart : null);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
