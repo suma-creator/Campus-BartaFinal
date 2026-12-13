@@ -59,7 +59,10 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     if (detail == null || detail.locked) return;
     setState(() => _downloading = true);
     try {
-      await ExcelMarksService.downloadTemplate(detail.id, part: detail.finalPart);
+      // This screen loads regular course_assignments (/sheets/mine).
+      // Do not pass detail.finalPart here: the backend interprets ?part=A/B
+      // as an independent final-part-teacher assignment and omits CT columns.
+      await ExcelMarksService.downloadTemplate(detail.id);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
@@ -79,8 +82,10 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
       final file = picked.files.single;
       final bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) throw Exception('Could not read the selected file.');
+      // Match the template request: regular course-teacher/examiner assignment.
+      // Passing finalPart would switch the API to the independent final-part flow.
       final preview = await ExcelMarksService.preview(
-        sheetId: detail.id, bytes: bytes, filename: file.name, part: detail.finalPart,
+        sheetId: detail.id, bytes: bytes, filename: file.name,
       );
       if (!mounted) return;
       final columns = (preview['columns'] as List? ?? const [])
