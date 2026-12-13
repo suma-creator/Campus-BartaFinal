@@ -23,9 +23,10 @@ function columnsFor(courseType, assignment) {
   }
   if (courseType !== 'theory') throw new ApiError(400, 'Unsupported course type');
   const finalField = `part_${String(assignment.final_part).toLowerCase()}`;
-  // Course Teacher enters CT marks only; Final A/B has its own assignment and workflow.
+  // Course Teacher enters all CT marks plus the final part assigned by Admin.
+  // Examiner enters only the opposite final part assigned to the examiner.
   return assignment.role === 'course_teacher'
-    ? ['ct1', 'ct2', 'ct3', 'ct4']
+    ? ['ct1', 'ct2', 'ct3', 'ct4', finalField]
     : [finalField];
 }
 

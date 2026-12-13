@@ -3,10 +3,17 @@ const assert = require('node:assert/strict');
 const { columnsFor, parseMark, createTemplate, parseWorkbook, THEORY_MAX, SESSIONAL_MAX } = require('../src/excelMarks');
 const { ApiError } = require('../src/errors');
 
-test('Theory Course Teacher receives only CT columns', () => {
+test('Theory Course Teacher receives CT columns plus the assigned Final Part A', () => {
   assert.deepEqual(
     columnsFor('theory', { role: 'course_teacher', final_part: 'A' }),
-    ['ct1', 'ct2', 'ct3', 'ct4']
+    ['ct1', 'ct2', 'ct3', 'ct4', 'part_a']
+  );
+});
+
+test('Theory Course Teacher receives CT columns plus the assigned Final Part B', () => {
+  assert.deepEqual(
+    columnsFor('theory', { role: 'course_teacher', final_part: 'B' }),
+    ['ct1', 'ct2', 'ct3', 'ct4', 'part_b']
   );
 });
 
@@ -73,4 +80,46 @@ test('Generated Sessional template can be parsed into roster-linked draft entrie
     { student_id: 'student-uuid-2', mark: 105.5 }
   ]);
   assert.equal(parsed.count, 2);
+});
+
+
+test('Generated Course Teacher template includes CT-1..CT-4 and assigned Part A and parses all marks', async () => {
+  const sheet = { id: 'sheet-ct-a', course_type: 'theory', course_code: 'ICT 3201',
+    course_title: 'Theory Course', batch: '2022-23' };
+  const roster = [{ id: 'student-a', login_id: 'B22010001', name: 'Student One' }];
+  const assignment = { role: 'course_teacher', final_part: 'A' };
+  const { workbook, keys } = await createTemplate({ sheet, roster, assignment });
+  assert.deepEqual(keys, ['ct1', 'ct2', 'ct3', 'ct4', 'part_a']);
+  const ws = workbook.getWorksheet('Marks Upload');
+  [15, 16, 17, 18, 90].forEach((mark, i) => { ws.getRow(6).getCell(i + 3).value = mark; });
+  const parsed = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()), { sheet, roster, assignment });
+  assert.deepEqual(parsed.entries, [{ student_id: 'student-a',
+    values: { ct1: 15, ct2: 16, ct3: 17, ct4: 18, part_a: 90 } }]);
+});
+
+test('Generated Course Teacher template includes CT-1..CT-4 and assigned Part B and parses all marks', async () => {
+  const sheet = { id: 'sheet-ct-b', course_type: 'theory', course_code: 'ICT 3201',
+    course_title: 'Theory Course', batch: '2022-23' };
+  const roster = [{ id: 'student-b', login_id: 'B22010002', name: 'Student Two' }];
+  const assignment = { role: 'course_teacher', final_part: 'B' };
+  const { workbook, keys } = await createTemplate({ sheet, roster, assignment });
+  assert.deepEqual(keys, ['ct1', 'ct2', 'ct3', 'ct4', 'part_b']);
+  const ws = workbook.getWorksheet('Marks Upload');
+  [12, 13, 14, 15, 88].forEach((mark, i) => { ws.getRow(6).getCell(i + 3).value = mark; });
+  const parsed = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()), { sheet, roster, assignment });
+  assert.deepEqual(parsed.entries, [{ student_id: 'student-b',
+    values: { ct1: 12, ct2: 13, ct3: 14, ct4: 15, part_b: 88 } }]);
+});
+
+test('Examiner template remains restricted to only the assigned final part', async () => {
+  const sheet = { id: 'sheet-exam-b', course_type: 'theory', course_code: 'ICT 3201',
+    course_title: 'Theory Course', batch: '2022-23' };
+  const roster = [{ id: 'student-c', login_id: 'B22010003', name: 'Student Three' }];
+  const assignment = { role: 'examiner', final_part: 'B' };
+  const { workbook, keys } = await createTemplate({ sheet, roster, assignment });
+  assert.deepEqual(keys, ['part_b']);
+  const ws = workbook.getWorksheet('Marks Upload');
+  ws.getRow(6).getCell(3).value = 77;
+  const parsed = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()), { sheet, roster, assignment });
+  assert.deepEqual(parsed.entries, [{ student_id: 'student-c', values: { part_b: 77 } }]);
 });
