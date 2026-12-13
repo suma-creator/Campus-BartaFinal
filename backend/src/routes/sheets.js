@@ -240,6 +240,10 @@ router.get('/:id/attendance', async (req, res) => {
 router.post('/:id/attendance', async (req, res) => {
   const { classDate, classNo, records } = parseAttendance(req.body);
   await withTx(async (c) => {
+    // The API verifies the Supabase access token before reaching this route.
+    // PostgreSQL auth.uid() is NULL on a direct DATABASE_URL connection, so
+    // pass the verified identity transaction-locally for attendance triggers.
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     const attendanceAssignment = await assertAttendanceAssignment(c, sheet, req.user.id);
     if (sheet.teacher_status !== 'draft' || attendanceAssignment?.submitted_at) throw new ApiError(409, LOCKED_MSG);
