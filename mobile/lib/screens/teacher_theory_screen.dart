@@ -227,7 +227,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                               ),
                               const Padding(
                                 padding: EdgeInsets.only(top: 8),
-                                child: Text('Course Teacher: CT-1 to CT-4. Final Part A/B teachers: only their assigned final part. Attendance is calculated separately.', style: TextStyle(color: AppColors.gray)),
+                                child: Text('Course Teacher: CT-1 to CT-4 + assigned Final Part ${detail.finalPart}. Examiner: assigned Final Part only. Attendance is calculated separately.', style: TextStyle(color: AppColors.gray)),
                               ),
                               const SizedBox(height: 14),
                               Text('Course roster · ${detail.students.length} students', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
