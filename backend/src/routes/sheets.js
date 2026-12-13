@@ -531,20 +531,31 @@ async function getExcelAssignment(sheet, userId, componentKey, part) {
     if (rows[0].submitted_at || sheet.status !== 'draft') throw new ApiError(409, LOCKED_MSG);
     return { ...rows[0], role: 'sessional_teacher' };
   }
+
+  // Explicit part selection means independent Final Part A/B assignment.
+  // Check it first because a teacher may also have a regular course assignment.
   const finalPart = String(part || '').toUpperCase();
   if (finalPart === 'A' || finalPart === 'B') {
     const { rows } = await pool.query(
-      'select part, teacher_id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+      'select part from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
       [sheet.course_id, sheet.batch, userId, finalPart]
     );
     if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${finalPart}`);
     if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
     return { role: 'final_part_teacher', final_part: finalPart };
   }
-  const assignment = await S.assignedAssignment(pool, sheet, userId);
-  const status = assignment.role === 'course_teacher' ? sheet.teacher_status : sheet.examiner_status;
-  if (status !== 'draft') throw new ApiError(409, LOCKED_MSG);
-  return assignment;
+
+  const regular = await pool.query(
+    'select role, final_part from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3',
+    [sheet.course_id, sheet.batch, userId]
+  );
+  if (regular.rows[0]) {
+    const assignment = regular.rows[0];
+    const status = assignment.role === 'course_teacher' ? sheet.teacher_status : sheet.examiner_status;
+    if (status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return assignment;
+  }
+  throw new ApiError(403, finalPart ? `You are not assigned to Part ${finalPart}` : 'You are not assigned to this course for Excel marks upload');
 }
 
 function excelFilename(sheet, assignment) {

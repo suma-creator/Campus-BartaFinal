@@ -246,7 +246,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
     final detail = _detail;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sessional Marks'),
+        title: const Text('Sessional Component Marks'),
         actions: [
           IconButton(
             onPressed: _loading ? null : _loadAssignments,

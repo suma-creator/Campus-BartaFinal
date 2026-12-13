@@ -1370,7 +1370,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               ),
               ListTile(
                 leading: const Icon(Icons.upload_file_outlined),
-                title: const Text('Marks Upload'),
+                title: const Text('Marks'),
                 onTap: () {
                   Navigator.pop(context);
                   _openSessionalMarks();
@@ -1511,7 +1511,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 ),
                 _StudentActionTile(
                   icon: Icons.edit_note_outlined,
-                  label: _tr(context, 'Sessional Marks'),
+                  label: _tr(context, 'Marks'),
                   onTap: _openSessionalMarks,
                 ),
                 _StudentActionTile(
