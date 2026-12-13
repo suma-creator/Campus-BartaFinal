@@ -59,7 +59,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
     if (detail == null || detail.locked) return;
     setState(() => _downloading = true);
     try {
-      await ExcelMarksService.downloadTemplate(detail.id);
+      await ExcelMarksService.downloadTemplate(detail.id, part: detail.finalPart);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
     } finally {
@@ -80,7 +80,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
       final bytes = file.bytes;
       if (bytes == null || bytes.isEmpty) throw Exception('Could not read the selected file.');
       final preview = await ExcelMarksService.preview(
-        sheetId: detail.id, bytes: bytes, filename: file.name,
+        sheetId: detail.id, bytes: bytes, filename: file.name, part: detail.finalPart,
       );
       if (!mounted) return;
       final columns = (preview['columns'] as List? ?? const [])
