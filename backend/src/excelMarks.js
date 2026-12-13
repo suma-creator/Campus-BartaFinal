@@ -115,7 +115,16 @@ async function parseWorkbook(buffer, { sheet, roster, assignment }) {
   }
   if (workbook.worksheets.length !== 1) throw new ApiError(400, 'The upload must contain exactly one worksheet');
   const ws = workbook.worksheets[0];
-  if (ws.rowCount < 6 || ws.rowCount > 505) throw new ApiError(400, 'The worksheet must contain 1 to 500 student rows');
+  // Some Android spreadsheet apps preserve formatting far below the actual
+  // student list, inflating ExcelJS rowCount. Count rows that contain values
+  // instead of trusting the worksheet's formatted dimension.
+  const dataRowNumbers = [];
+  ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+    if (rowNumber >= 6) dataRowNumbers.push(rowNumber);
+  });
+  if (dataRowNumbers.length < 1 || dataRowNumbers.length > 500) {
+    throw new ApiError(400, 'The worksheet must contain 1 to 500 student rows');
+  }
   const expected = ['Student ID', 'Student Name', ...keys.map((key) => LABELS[key] || key)];
   const header = ws.getRow(5);
   const actual = expected.map((_, i) => plainCellValue(header.getCell(i + 1)));
@@ -127,7 +136,7 @@ async function parseWorkbook(buffer, { sheet, roster, assignment }) {
   const seen = new Set();
   const entries = [];
   const errors = [];
-  for (let rowNo = 6; rowNo <= ws.rowCount; rowNo++) {
+  for (const rowNo of dataRowNumbers) {
     const row = ws.getRow(rowNo);
     const loginId = plainCellValue(row.getCell(1));
     const name = plainCellValue(row.getCell(2));

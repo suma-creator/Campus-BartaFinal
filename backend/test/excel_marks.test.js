@@ -123,3 +123,18 @@ test('Examiner template remains restricted to only the assigned final part', asy
   const parsed = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()), { sheet, roster, assignment });
   assert.deepEqual(parsed.entries, [{ student_id: 'student-c', values: { part_b: 77 } }]);
 });
+
+test('Excel parser ignores formatted empty rows added by spreadsheet apps', async () => {
+  const sheet = { id: 'sheet-android', course_type: 'theory', course_code: 'ICT 3201',
+    course_title: 'Theory Course', batch: '2022-23' };
+  const roster = [{ id: 'student-android', login_id: 'B220102008', name: 'Student Android' }];
+  const assignment = { role: 'course_teacher', final_part: 'A' };
+  const { workbook } = await createTemplate({ sheet, roster, assignment });
+  const ws = workbook.getWorksheet('Marks Upload');
+  [15, 16, 17, 18, 90].forEach((mark, i) => { ws.getRow(6).getCell(i + 3).value = mark; });
+  // Simulate Android spreadsheet apps retaining formatting far below the data.
+  ws.getRow(1200).getCell(1).numFmt = '@';
+  const parsed = await parseWorkbook(Buffer.from(await workbook.xlsx.writeBuffer()), { sheet, roster, assignment });
+  assert.equal(parsed.count, 1);
+  assert.deepEqual(parsed.entries[0].values, { ct1: 15, ct2: 16, ct3: 17, ct4: 18, part_a: 90 });
+});
