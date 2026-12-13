@@ -246,7 +246,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
     final detail = _detail;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Marks'),
+        title: const Text('Sessional Component Marks'),
         actions: [
           IconButton(
             onPressed: _loading ? null : _loadAssignments,
@@ -259,7 +259,7 @@ class _TeacherSessionalScreenState extends State<TeacherSessionalScreen> {
           : _error != null && _assignments.isEmpty
               ? _empty(_error!, retry: true)
               : _assignments.isEmpty
-                  ? _empty('No marks component has been assigned to you yet.')
+                  ? _empty('No sessional component has been assigned to you yet.')
                   : RefreshIndicator(
                       onRefresh: _loadAssignments,
                       child: ListView(
