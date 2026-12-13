@@ -225,9 +225,9 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                                 icon: _uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.upload_file_outlined),
                                 label: Text(_uploading ? 'Validating Excel...' : 'Upload Completed Excel'),
                               ),
-                              const Padding(
-                                padding: EdgeInsets.only(top: 8),
-                                child: Text('Course Teacher: CT-1 to CT-4 + assigned Final Part ${detail.finalPart}. Examiner: assigned Final Part only. Attendance is calculated separately.', style: TextStyle(color: AppColors.gray)),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text('Course Teacher: CT-1 to CT-4 + assigned Final Part ${detail.finalPart}. Examiner: assigned Final Part only. Attendance is calculated separately.', style: const TextStyle(color: AppColors.gray)),
                               ),
                               const SizedBox(height: 14),
                               Text('Course roster · ${detail.students.length} students', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
