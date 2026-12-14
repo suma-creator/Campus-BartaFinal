@@ -106,13 +106,23 @@ router.get('/final-part-assignments', async (req, res) => {
   const { rows } = await pool.query(
     `select s.course_id, s.batch, c.code, c.title,
             ct.teacher_id as course_teacher_id, ct_user.name as course_teacher_name,
-            pa.teacher_id as part_a_teacher_id, pa_user.name as part_a_teacher_name,
-            pb.teacher_id as part_b_teacher_id, pb_user.name as part_b_teacher_name
+            ex.teacher_id as examiner_id, ex_user.name as examiner_name,
+            coalesce(pa.teacher_id, case when ct.final_part='A' then ct.teacher_id else ex.teacher_id end) as part_a_teacher_id,
+            coalesce(pa_user.name, case when ct.final_part='A' then ct_user.name else ex_user.name end) as part_a_teacher_name,
+            coalesce(pb.teacher_id, case when ct.final_part='B' then ct.teacher_id else ex.teacher_id end) as part_b_teacher_id,
+            coalesce(pb_user.name, case when ct.final_part='B' then ct_user.name else ex_user.name end) as part_b_teacher_name,
+            case when coalesce(pa.teacher_id, case when ct.final_part='A' then ct.teacher_id else ex.teacher_id end)=ct.teacher_id
+                 then 'course_teacher' else 'examiner' end as part_a_assignee,
+            case when coalesce(pb.teacher_id, case when ct.final_part='B' then ct.teacher_id else ex.teacher_id end)=ct.teacher_id
+                 then 'course_teacher' else 'examiner' end as part_b_assignee
        from result_sheets s
        join courses c on c.id=s.course_id
        left join course_assignments ct
          on ct.course_id=s.course_id and ct.batch=s.batch and ct.role='course_teacher'
        left join users ct_user on ct_user.id=ct.teacher_id
+       left join course_assignments ex
+         on ex.course_id=s.course_id and ex.batch=s.batch and ex.role='examiner'
+       left join users ex_user on ex_user.id=ex.teacher_id
        left join course_final_part_assignments pa
          on pa.course_id=s.course_id and pa.batch=s.batch and pa.part='A'
        left join users pa_user on pa_user.id=pa.teacher_id
@@ -126,14 +136,23 @@ router.get('/final-part-assignments', async (req, res) => {
 });
 
 router.post('/final-part-assignments', async (req, res) => {
-  const { course_id, batch, course_teacher_id, part_a_teacher_id, part_b_teacher_id } = req.body || {};
-  const ids = [course_teacher_id, part_a_teacher_id, part_b_teacher_id];
+  const { course_id, batch, course_teacher_id, examiner_id, part_a_assignee, part_b_assignee } = req.body || {};
+  const ids = [course_teacher_id, examiner_id];
   if (!COURSE_UUID.test(course_id || '') || ids.some((id) => !COURSE_UUID.test(id || ''))) {
-    throw new ApiError(400, 'Course Teacher, Part A and Part B must each have a valid teacher ID');
+    throw new ApiError(400, 'Course Teacher and Examiner must be valid teacher IDs');
+  }
+  if (course_teacher_id === examiner_id) {
+    throw new ApiError(400, 'Course Teacher and Examiner must be two different teachers');
+  }
+  if (!['course_teacher', 'examiner'].includes(part_a_assignee) ||
+      !['course_teacher', 'examiner'].includes(part_b_assignee)) {
+    throw new ApiError(400, 'Choose who is responsible for both Final Part A and Final Part B');
   }
   if (typeof batch !== 'string' || !batch.trim() || batch.trim().length > 30) {
     throw new ApiError(400, 'A valid batch is required');
   }
+  const partATeacherId = part_a_assignee === 'course_teacher' ? course_teacher_id : examiner_id;
+  const partBTeacherId = part_b_assignee === 'course_teacher' ? course_teacher_id : examiner_id;
   const saved = await withTx(async (c) => {
     const course = await c.query(
       "select id, department_id from courses where id=$1 and course_type='theory' and is_active=true",
@@ -144,8 +163,8 @@ router.post('/final-part-assignments', async (req, res) => {
       "select id from users where id=any($1::uuid[]) and role='teacher' and status='active' and deleted_at is null and department_id=$2",
       [ids, course.rows[0].department_id]
     );
-    if (teachers.rows.length !== new Set(ids).size) {
-      throw new ApiError(400, 'Every assigned user must be an active teacher in the course department');
+    if (teachers.rows.length !== 2) {
+      throw new ApiError(400, 'Course Teacher and Examiner must be active teachers in the course department');
     }
     const sheetResult = await c.query(
       'select id, status, teacher_status, examiner_status from result_sheets where course_id=$1 and batch=$2 for update',
@@ -164,23 +183,13 @@ router.post('/final-part-assignments', async (req, res) => {
         throw new ApiError(409, 'Marks/attendance কাজ শুরু হয়েছে; assignment এখন পরিবর্তন করা যাবে না');
       }
     }
-    // Keep the legacy CT slot for CT marks and attendance; legacy Examiner slot
-    // is removed because final-part ownership now lives in its own table.
-    const oldCt = await c.query(
-      "select final_part from course_assignments where course_id=$1 and batch=$2 and role='course_teacher'",
-      [course_id, batch.trim()]
-    );
-    const legacyPart = oldCt.rows[0]?.final_part || 'A';
-    await c.query(
-      "delete from course_assignments where course_id=$1 and batch=$2 and role='examiner'",
-      [course_id, batch.trim()]
-    );
+    // Keep both distinct duty assignments. Part ownership is configured independently below.
     await c.query(
       `insert into course_assignments (course_id,batch,teacher_id,role,final_part)
-       values ($1,$2,$3,'course_teacher',$4)
+       values ($1,$2,$3,'course_teacher','A'),($1,$2,$4,'examiner','B')
        on conflict (course_id,batch,role)
-       do update set teacher_id=excluded.teacher_id`,
-      [course_id, batch.trim(), course_teacher_id, legacyPart]
+       do update set teacher_id=excluded.teacher_id, final_part=excluded.final_part`,
+      [course_id, batch.trim(), course_teacher_id, examiner_id]
     );
     await c.query(
       'delete from course_final_part_assignments where course_id=$1 and batch=$2',
@@ -190,7 +199,7 @@ router.post('/final-part-assignments', async (req, res) => {
       `insert into course_final_part_assignments
          (course_id,batch,part,teacher_id,assigned_by)
        values ($1,$2,'A',$3,$5),($1,$2,'B',$4,$5)`,
-      [course_id, batch.trim(), part_a_teacher_id, part_b_teacher_id, req.user.id]
+      [course_id, batch.trim(), partATeacherId, partBTeacherId, req.user.id]
     );
     await c.query(
       'insert into result_sheets (course_id,batch) values ($1,$2) on conflict (course_id,batch) do nothing',
@@ -198,8 +207,9 @@ router.post('/final-part-assignments', async (req, res) => {
     );
     await audit(c, req.user.id, 'course.final_part_assignments.update',
       'course_final_part_assignment', `${course_id}:${batch.trim()}`, null,
-      { course_teacher_id, part_a_teacher_id, part_b_teacher_id });
-    return { course_id, batch: batch.trim(), course_teacher_id, part_a_teacher_id, part_b_teacher_id };
+      { course_teacher_id, examiner_id, part_a_assignee, part_b_assignee });
+    return { course_id, batch: batch.trim(), course_teacher_id, examiner_id,
+      part_a_assignee, part_b_assignee, part_a_teacher_id: partATeacherId, part_b_teacher_id: partBTeacherId };
   });
   res.json({ ok: true, assignment: saved });
 });
