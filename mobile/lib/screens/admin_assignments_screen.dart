@@ -290,7 +290,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       leading: CircleAvatar(backgroundColor: AppColors.primary.withOpacity(.2),
                         child: const Icon(Icons.menu_book_outlined, color: AppColors.charcoal)),
                       title: Text('${a['code']} · ${a['title']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('Course Teacher: ${a['course_teacher_name'] ?? 'Not assigned'} (Part ${a['course_teacher_final_part'] ?? '—'})\nExaminer: ${a['examiner_name'] ?? 'Not assigned'} (Part ${a['examiner_final_part'] ?? '—'})'),
+                      subtitle: Text('Course Teacher: ${a['course_teacher_name'] ?? 'Not assigned'}\nExaminer: ${a['examiner_name'] ?? 'Not assigned'}\nPart A: ${a['part_a_assignee'] == 'course_teacher' ? 'Course Teacher' : 'Examiner'} · Part B: ${a['part_b_assignee'] == 'course_teacher' ? 'Course Teacher' : 'Examiner'}'),
                       isThreeLine: true,
                       trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _saving ? null : () => _openForm(existing: a)),
                     ),
