@@ -110,10 +110,11 @@ router.put('/:id/part-b', (req, res) =>
 router.get('/final-parts/mine', async (req, res) => {
   const { rows } = await pool.query(
     `select s.id, s.batch, s.status, s.part_a_status, s.part_b_status,
-            a.part, c.code, c.title, c.credit
+            a.part, c.code, c.title, c.credit, ca.role
        from course_final_part_assignments a
        join result_sheets s on s.course_id=a.course_id and s.batch=a.batch
        join courses c on c.id=s.course_id
+       left join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
       where a.teacher_id=$1 and c.course_type='theory'
       order by c.code, s.batch, a.part`,
     [req.user.id]
@@ -126,20 +127,24 @@ router.get('/final-parts/:id', async (req, res) => {
   if (!['A', 'B'].includes(part)) throw new ApiError(400, 'part must be A or B');
   const sheet = await S.getSheet(pool, req.params.id);
   const assigned = await pool.query(
-    'select id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+    `select a.id, ca.role from course_final_part_assignments a
+     left join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+     where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
     [sheet.course_id, sheet.batch, req.user.id, part]
   );
   if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
+  const role = assigned.rows[0].role || 'examiner';
   const roster = await S.loadRoster(pool, sheet);
   const field = `part_${part.toLowerCase()}`;
+  const columns = role === 'course_teacher' ? [...CFG.CT_FIELDS, field] : [field];
   const marks = new Map((await pool.query(
-    `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
-  )).rows.map((row) => [row.student_id, row[field]]));
+    `select student_id, ${columns.join(', ')} from marks where sheet_id=$1`, [sheet.id]
+  )).rows.map(({ student_id, ...values }) => [student_id, values]));
   const status = sheet[`part_${part.toLowerCase()}_status`];
   res.json({
-    sheet: { id: sheet.id, batch: sheet.batch, part, status, locked: status !== 'draft',
+    sheet: { id: sheet.id, batch: sheet.batch, part, my_role: role, status, locked: status !== 'draft',
       course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit } },
-    students: roster.map((student) => ({ ...student, [field]: marks.get(student.id) ?? null }))
+    students: roster.map((student) => ({ ...student, ...(marks.get(student.id) || {}) }))
   });
 });
 
