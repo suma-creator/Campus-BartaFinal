@@ -133,7 +133,10 @@ router.get('/final-parts/:id', async (req, res) => {
     [sheet.course_id, sheet.batch, req.user.id, part]
   );
   if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
-  const role = assigned.rows[0].role || 'examiner';
+  const role = assigned.rows[0].role;
+  if (!['course_teacher', 'examiner'].includes(role)) {
+    throw new ApiError(409, 'Admin must assign this teacher as Course Teacher or Examiner before marks entry');
+  }
   const roster = await S.loadRoster(pool, sheet);
   const field = `part_${part.toLowerCase()}`;
   const columns = role === 'course_teacher' ? [...CFG.CT_FIELDS, field] : [field];
@@ -162,7 +165,10 @@ router.put('/final-parts/:id/marks', async (req, res) => {
     );
     if (!assignment.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
     if (sheet[`part_${field.slice(-1)}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
-    const role = assignment.rows[0].role || 'examiner';
+    const role = assignment.rows[0].role;
+    if (!['course_teacher', 'examiner'].includes(role)) {
+      throw new ApiError(409, 'Admin must assign this teacher as Course Teacher or Examiner before marks entry');
+    }
     const allowed = role === 'course_teacher' ? [...CFG.CT_FIELDS, field] : [field];
     const entries = parseEntries(req.body?.entries, allowed);
     const ids = new Set((await S.loadRoster(c, sheet)).map((student) => student.id));
