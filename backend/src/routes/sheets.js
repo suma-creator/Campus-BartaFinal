@@ -595,7 +595,7 @@ router.post('/:id/excel-preview', receiveExcel, async (req, res) => {
   const parsed = await parseWorkbook(req.file.buffer, { sheet, roster, assignment });
   const target = sheet.course_type === 'sessional'
     ? `/sheets/sessional/${sheet.id}/marks?component_key=${encodeURIComponent(assignment.component_key)}`
-    : assignment.role === 'final_part_teacher'
+    : assignment.final_part
       ? `/sheets/final-parts/${sheet.id}/marks?part=${assignment.final_part}`
       : assignment.role === 'course_teacher'
         ? `/sheets/${sheet.id}/marks`
