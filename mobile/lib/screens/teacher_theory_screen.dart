@@ -125,7 +125,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
   Future<void> _submit() async {
     final detail = _detail;
     if (detail == null || detail.locked) return;
-    final role = detail.independentFinalPart ? 'Final Part ${detail.finalPart} Teacher' : (detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner');
+    final role = detail.role == 'course_teacher' ? 'Course Teacher · Part ${detail.finalPart}' : 'Examiner · Part ${detail.finalPart}';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
