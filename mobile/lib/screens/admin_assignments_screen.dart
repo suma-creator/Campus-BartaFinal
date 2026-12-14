@@ -49,7 +49,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       final responses = await Future.wait([
         ApiClient.get('/admin/courses?department_id=$departmentId&include_inactive=true'),
         ApiClient.get('/admin/users/teachers?department_id=$departmentId'),
-        ApiClient.get('/admin/assignments'),
+        ApiClient.get('/admin/final-part-assignments'),
         ApiClient.get('/admin/component-assignments'),
       ]);
       final courseData = responses[0];
@@ -96,7 +96,8 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     if (!initiallySessional && examinerId == null && _teachers.length > 1) {
       examinerId = _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
     }
-    String finalPart = existing?['course_teacher_final_part']?.toString() ?? 'A';
+    String partAAssignee = existing?['part_a_assignee']?.toString() ?? 'course_teacher';
+    String partBAssignee = existing?['part_b_assignee']?.toString() ?? 'examiner';
     final formKey = GlobalKey<FormState>();
 
     final saved = await showDialog<bool>(
@@ -152,16 +153,26 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: finalPart,
-                    decoration: const InputDecoration(labelText: 'Course Teacher Final Part'),
+                    value: partAAssignee,
+                    decoration: const InputDecoration(labelText: 'Final Part A assigned to'),
                     items: const [
-                      DropdownMenuItem(value: 'A', child: Text('Part A')),
-                      DropdownMenuItem(value: 'B', child: Text('Part B')),
+                      DropdownMenuItem(value: 'course_teacher', child: Text('Course Teacher')),
+                      DropdownMenuItem(value: 'examiner', child: Text('Examiner')),
                     ],
-                    onChanged: (v) { if (v != null) setDialogState(() => finalPart = v); },
+                    onChanged: (v) { if (v != null) setDialogState(() => partAAssignee = v); },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: partBAssignee,
+                    decoration: const InputDecoration(labelText: 'Final Part B assigned to'),
+                    items: const [
+                      DropdownMenuItem(value: 'course_teacher', child: Text('Course Teacher')),
+                      DropdownMenuItem(value: 'examiner', child: Text('Examiner')),
+                    ],
+                    onChanged: (v) { if (v != null) setDialogState(() => partBAssignee = v); },
                   ),
                   const SizedBox(height: 8),
-                  Text('Examiner স্বয়ংক্রিয়ভাবে ${finalPart == 'A' ? 'Part B' : 'Part A'} পাবেন।',
+                  Text('Course Teacher সবসময় CT-1 থেকে CT-4-এর দায়িত্বে থাকবেন। Final Part A ও B-এর দায়িত্ব আলাদাভাবে নির্বাচন করুন।',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.gray)),
                   const SizedBox(height: 8),
                   const Text('শুধু ICT Department-এর 2022–23 Batch-এর জন্য।', style: TextStyle(fontSize: 12)),
@@ -190,7 +201,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       if (chosen['course_type'] == 'sessional') {
         await _saveSessional(courseId!, courseTeacherId!);
       } else {
-        await _save(courseId!, courseTeacherId!, examinerId!, finalPart);
+        await _save(courseId!, courseTeacherId!, examinerId!, partAAssignee, partBAssignee);
       }
     }
   }
@@ -213,15 +224,16 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     }
   }
 
-  Future<void> _save(String courseId, String teacherId, String examinerId, String finalPart) async {
+  Future<void> _save(String courseId, String teacherId, String examinerId, String partAAssignee, String partBAssignee) async {
     setState(() { _saving = true; _error = null; });
     try {
-      await ApiClient.post('/admin/assignments', body: {
+      await ApiClient.post('/admin/final-part-assignments', body: {
         'course_id': courseId,
         'batch': '2022-23',
         'course_teacher_id': teacherId,
-        'course_teacher_final_part': finalPart,
         'examiner_id': examinerId,
+        'part_a_assignee': partAAssignee,
+        'part_b_assignee': partBAssignee,
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Teacher assignment সংরক্ষণ হয়েছে।')));
