@@ -187,7 +187,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                             decoration: const InputDecoration(labelText: 'Assigned theory course', border: OutlineInputBorder()),
                             items: _assignments.map((item) => DropdownMenuItem(
                               value: item.key,
-                              child: Text('${item.code} • ${item.independentFinalPart ? 'Final Part ${item.finalPart} Teacher' : (item.role == 'course_teacher' ? 'Course Teacher' : 'Examiner')} (${item.batch})', overflow: TextOverflow.ellipsis),
+                              child: Text('${item.code} • ${item.role == 'course_teacher' ? 'Course Teacher · Part ${item.finalPart}' : 'Examiner · Part ${item.finalPart}'} (${item.batch})', overflow: TextOverflow.ellipsis),
                             )).toList(),
                             onChanged: (value) {
                               if (value == null) return;
@@ -205,8 +205,8 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                                 Text(detail.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                                 Wrap(spacing: 8, children: [
                                   Chip(label: Text('Batch ${detail.batch}')),
-                                  Chip(label: Text(detail.independentFinalPart ? 'Final Part Teacher' : (detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner'))),
-                                  if (!detail.independentFinalPart) Chip(label: Text('Final ${detail.finalPart}')),
+                                  Chip(label: Text(detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner')),
+                                  Chip(label: Text('Final Part ${detail.finalPart}')),
                                   Chip(label: Text(detail.locked ? 'Locked' : 'Draft')),
                                 ]),
                               ]),
@@ -227,7 +227,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                               ),
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
-                                child: Text('Course Teacher: CT-1 to CT-4 + assigned Final Part ${detail.finalPart}. Examiner: assigned Final Part only. Attendance is calculated separately.', style: const TextStyle(color: AppColors.gray)),
+                                child: Text('${detail.role == 'course_teacher' ? 'Course Teacher: CT-1 to CT-4 + this assigned Final Part.' : 'Examiner: this assigned Final Part only.'} Attendance is calculated separately.', style: const TextStyle(color: AppColors.gray)),
                               ),
                               const SizedBox(height: 14),
                               Text('Course roster · ${detail.students.length} students', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
