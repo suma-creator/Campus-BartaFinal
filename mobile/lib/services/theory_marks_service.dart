@@ -11,7 +11,7 @@ class TheoryAssignment {
 
   factory TheoryAssignment.fromJson(Map<String, dynamic> json, {bool independent = false}) {
     final part = (independent ? json['part'] : json['final_part']).toString();
-    final role = independent ? 'final_part_teacher' : json['role'].toString();
+    final role = json['role']?.toString() ?? (independent ? 'examiner' : 'course_teacher');
     final status = independent ? json['part_${part.toLowerCase()}_status'].toString() : json['status'].toString();
     final locked = independent ? status != 'draft' :
       (role == 'course_teacher' ? json['teacher_status'] : json['examiner_status']).toString() != 'draft';
@@ -39,7 +39,7 @@ class TheorySheetDetail {
     final course = Map<String, dynamic>.from(sheet['course'] as Map);
     final part = (independent ? sheet['part'] : sheet['my_final_part']).toString();
     return TheorySheetDetail(id: sheet['id'].toString(), batch: sheet['batch'].toString(),
-      role: independent ? 'final_part_teacher' : sheet['my_role'].toString(), finalPart: part,
+      role: (sheet['my_role'] ?? (independent ? 'examiner' : 'course_teacher')).toString(), finalPart: part,
       locked: sheet['locked'] == true, code: course['code'].toString(), title: course['title'].toString(),
       credit: (course['credit'] as num?)?.toDouble() ?? 0,
       students: (json['students'] as List).map((x) => Map<String, dynamic>.from(x as Map)).toList(),
@@ -49,15 +49,13 @@ class TheorySheetDetail {
 
 class TheoryMarksService {
   static Future<List<TheoryAssignment>> loadAssignments() async {
-    final responses = await Future.wait([ApiClient.get('/sheets/mine'), ApiClient.get('/sheets/final-parts/mine')]);
-    final regular = responses[0], independent = responses[1];
-    if (regular is! Map || regular['sheets'] is! List || independent is! Map || independent['assignments'] is! List) {
+    final independent = await ApiClient.get('/sheets/final-parts/mine');
+    if (independent is! Map || independent['assignments'] is! List) {
       throw ApiException('Could not read your theory course assignments.');
     }
-    return [
-      ...(regular['sheets'] as List).map((x) => TheoryAssignment.fromJson(Map<String, dynamic>.from(x as Map))),
-      ...(independent['assignments'] as List).map((x) => TheoryAssignment.fromJson(Map<String, dynamic>.from(x as Map), independent: true)),
-    ];
+    return (independent['assignments'] as List)
+        .map((x) => TheoryAssignment.fromJson(Map<String, dynamic>.from(x as Map), independent: true))
+        .toList();
   }
   static Future<TheorySheetDetail> loadSheet(TheoryAssignment assignment) async {
     final path = assignment.independentFinalPart
