@@ -536,12 +536,14 @@ async function getExcelAssignment(sheet, userId, componentKey, part) {
   const finalPart = String(part || '').toUpperCase();
   if (finalPart === 'A' || finalPart === 'B') {
     const { rows } = await pool.query(
-      'select part from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
+      `select a.part, ca.role from course_final_part_assignments a
+       left join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+       where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
       [sheet.course_id, sheet.batch, userId, finalPart]
     );
     if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${finalPart}`);
     if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
-    return { role: 'final_part_teacher', final_part: finalPart };
+    return { role: rows[0].role || 'examiner', final_part: finalPart };
   }
 
   const regular = await pool.query(
