@@ -13,6 +13,7 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
   bool get admin=>widget.userRole=='admin';
   String tr(String s)=>AppLocalizations.of(context).translate(s);
   bool loading=true; String? error; List<CalendarEvent> events=[];
+  DateTime selectedMonth=DateTime(DateTime.now().year,DateTime.now().month);
   @override void initState(){super.initState();load();}
   Future<void> load() async{
     setState(() { loading = true; error = null; });
@@ -21,6 +22,12 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
     finally{if(mounted)setState(()=>loading=false);}
   }
   String date(String value){final d=DateTime.parse(value);const m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return '${d.day} ${m[d.month-1]} ${d.year}';}
+  String monthLabel(DateTime value){const m=['January','February','March','April','May','June','July','August','September','October','November','December'];return '${m[value.month-1]} ${value.year}';}
+  void changeMonth(int delta)=>setState(()=>selectedMonth=DateTime(selectedMonth.year,selectedMonth.month+delta));
+  Future<void> chooseMonth()async{
+    final picked=await showDatePicker(context:context,initialDate:selectedMonth,firstDate:DateTime(2020),lastDate:DateTime(2040),initialDatePickerMode:DatePickerMode.year);
+    if(picked!=null)setState(()=>selectedMonth=DateTime(picked.year,picked.month));
+  }
   Color color(String t)=>switch(t){'exam'=>Colors.deepOrange,'admission'=>Colors.purple,'registration'=>Colors.blue,'holiday'=>Colors.green,_=>AppColors.primary};
   Future<void> edit([CalendarEvent? old]) async{
     final title=TextEditingController(text:old?.title??'');
@@ -60,6 +67,9 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
   }
   @override Widget build(BuildContext context){
     final sorted=[...events]..sort((a,b)=>a.startsOn.compareTo(b.startsOn));
+    final monthStart=DateTime(selectedMonth.year,selectedMonth.month,1);
+    final monthEnd=DateTime(selectedMonth.year,selectedMonth.month+1,0);
+    final monthEvents=sorted.where((e){final start=DateTime.parse(e.startsOn);final end=DateTime.parse(e.endsOn);return !end.isBefore(monthStart)&&!start.isAfter(monthEnd);}).toList();
     return Scaffold(appBar:AppBar(title:Text(tr('Academic Calendar')),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
       floatingActionButton:admin?FloatingActionButton.extended(onPressed:()=>edit(),icon:const Icon(Icons.add),label:Text(tr('Add event'))):null,
       body:RefreshIndicator(onRefresh:load,child:loading&&sorted.isEmpty?ListView(children:const [SizedBox(height:220),Center(child:CircularProgressIndicator())]):error!=null&&sorted.isEmpty?ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.all(24),children:[const SizedBox(height:80),Text('$error',textAlign:TextAlign.center),FilledButton(onPressed:load,child:Text(tr('Retry')))]):sorted.isEmpty?ListView(physics:const AlwaysScrollableScrollPhysics(),children:[const SizedBox(height:100),const Icon(Icons.event_note_outlined,size:52),const SizedBox(height:12),Text(tr('No academic calendar events have been published yet.'),textAlign:TextAlign.center)]):ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(16,12,16,90),children:[
@@ -69,7 +79,13 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
           leading:const Icon(Icons.cloud_off_outlined),
           actions:[TextButton(onPressed:load,child:Text(tr('Retry')))],
         ),
-        for(final e in sorted)Card(child:ListTile(contentPadding:const EdgeInsets.all(14),leading:Container(width:48,height:56,decoration:BoxDecoration(color:color(e.eventType).withOpacity(.12),borderRadius:BorderRadius.circular(10)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(DateTime.parse(e.startsOn).day.toString(),style:TextStyle(fontWeight:FontWeight.w800,color:color(e.eventType),fontSize:20)),Text(e.startsOn.substring(5,7),style:TextStyle(color:color(e.eventType),fontSize:10))])),title:Text(e.title,style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(date(e.startsOn)+(e.endsOn==e.startsOn?'':' – ${date(e.endsOn)}')),Text(tr(e.eventType[0].toUpperCase()+e.eventType.substring(1)),style:TextStyle(color:color(e.eventType),fontWeight:FontWeight.w600)),if(e.location!=null)Text(e.location!),if(e.description!=null)Text(e.description!),if(admin&&!e.isPublished)Text(tr('Draft / not published'))]),trailing:admin?PopupMenuButton<String>(onSelected:(v)=>v=='edit'?edit(e):remove(e),itemBuilder:(_)=>[PopupMenuItem(value:'edit',child:Text(tr('Edit'))),PopupMenuItem(value:'delete',child:Text(tr('Delete')))]):null)),
+        Padding(padding:const EdgeInsets.fromLTRB(4,4,4,12),child:Row(children:[
+          IconButton(tooltip:tr('Previous month'),onPressed:()=>changeMonth(-1),icon:const Icon(Icons.chevron_left)),
+          Expanded(child:InkWell(onTap:chooseMonth,child:Padding(padding:const EdgeInsets.symmetric(vertical:12),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:[Text(monthLabel(selectedMonth),style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700)),const SizedBox(width:6),const Icon(Icons.arrow_drop_down)])))),
+          IconButton(tooltip:tr('Next month'),onPressed:()=>changeMonth(1),icon:const Icon(Icons.chevron_right)),
+        ])),
+        if(monthEvents.isEmpty)Padding(padding:const EdgeInsets.symmetric(vertical:36),child:Center(child:Text(tr('No events this month.'),textAlign:TextAlign.center))),
+        for(final e in monthEvents)Card(child:ListTile(contentPadding:const EdgeInsets.all(14),leading:Container(width:48,height:56,decoration:BoxDecoration(color:color(e.eventType).withOpacity(.12),borderRadius:BorderRadius.circular(10)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(DateTime.parse(e.startsOn).day.toString(),style:TextStyle(fontWeight:FontWeight.w800,color:color(e.eventType),fontSize:20)),Text(e.startsOn.substring(5,7),style:TextStyle(color:color(e.eventType),fontSize:10))])),title:Text(e.title,style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(date(e.startsOn)+(e.endsOn==e.startsOn?'':' – ${date(e.endsOn)}')),Text(tr(e.eventType[0].toUpperCase()+e.eventType.substring(1)),style:TextStyle(color:color(e.eventType),fontWeight:FontWeight.w600)),if(e.location!=null)Text(e.location!),if(e.description!=null)Text(e.description!),if(admin&&!e.isPublished)Text(tr('Draft / not published'))]),trailing:admin?PopupMenuButton<String>(onSelected:(v)=>v=='edit'?edit(e):remove(e),itemBuilder:(_)=>[PopupMenuItem(value:'edit',child:Text(tr('Edit'))),PopupMenuItem(value:'delete',child:Text(tr('Delete')))]):null)),
       ])));
   }
 }
