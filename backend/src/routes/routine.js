@@ -97,7 +97,7 @@ router.get('/batches', async (req, res) => {
 
 router.post('/', requireRole('admin'), async (req, res) => {
   const item = validate(req.body || {});
-  const departmentId = await departmentFor(req.user, req.body.department_id);
+  const departmentId = await departmentFor(req.user, req.body?.department_id);
   const result = await withTx(async client => {
     await checkConflicts(client, item, departmentId);
     const { rows } = await client.query(
