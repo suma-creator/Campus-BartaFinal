@@ -85,6 +85,13 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('কোনো active ICT Teacher account পাওয়া যায়নি।')));
       return;
     }
+    if (_teachers.length < 2) {
+      final selected = existing == null ? null : _courses.firstWhere((c) => c['id'].toString() == existing['course_id']?.toString(), orElse: () => <String, dynamic>{});
+      if (selected?['course_type'] != 'sessional') {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Theory course-এর জন্য আলাদা Course Teacher ও Examiner হিসেবে অন্তত ২ জন active ICT Teacher প্রয়োজন।')));
+        return;
+      }
+    }
 
     String? courseId = existing?['course_id']?.toString();
     courseId ??= _courses.first['id'].toString();
@@ -122,7 +129,13 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       value: c['id'].toString(),
                       child: Text('${c['code']} · ${c['title']}', overflow: TextOverflow.ellipsis),
                     )).toList(),
-                    onChanged: (v) { if (v != null) setDialogState(() { courseId = v; courseTeacherId = null; examinerId = null; }); },
+                    onChanged: (v) { if (v != null) setDialogState(() {
+                      courseId = v;
+                      courseTeacherId = _teachers.isNotEmpty ? _teachers.first['id'].toString() : null;
+                      examinerId = _teachers.length > 1
+                          ? _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString()
+                          : null;
+                    }); },
                     validator: (v) => v == null ? 'Course নির্বাচন করুন' : null,
                   ),
                   const SizedBox(height: 12),
@@ -136,9 +149,12 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                     onChanged: (v) => setDialogState(() {
                       courseTeacherId = v;
                       if (examinerId == courseTeacherId) {
-                        examinerId = _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
+                        final alternatives = _teachers.where((t) => t['id'].toString() != courseTeacherId).toList();
+                        examinerId = alternatives.isEmpty ? null : alternatives.first['id'].toString();
                       }
                     }),
+                    validator: (v) => v == null || !_teachers.any((t) => t['id'].toString() == v)
+                        ? 'একজন Course Teacher নির্বাচন করুন' : null,
                   ),
                   if (!sessional) ...[
                   const SizedBox(height: 12),
@@ -150,6 +166,8 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       value: t['id'].toString(), child: Text('${t['name']} · ${t['login_id']}'),
                     )).toList(),
                     onChanged: (v) => setDialogState(() => examinerId = v),
+                    validator: (v) => v == null || v == courseTeacherId || !_teachers.any((t) => t['id'].toString() == v)
+                        ? 'Course Teacher থেকে আলাদা একজন Examiner নির্বাচন করুন' : null,
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
@@ -187,7 +205,7 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
             FilledButton(onPressed: _saving ? null : () {
-              if (courseTeacherId != null && (sessional || (formKey.currentState!.validate() && courseTeacherId != examinerId && examinerId != null))) {
+              if (formKey.currentState!.validate() && courseTeacherId != null && (sessional || (examinerId != null && courseTeacherId != examinerId))) {
                 Navigator.pop(dialogContext, true);
               }
             }, child: const Text('Save Assignment')),
@@ -203,6 +221,48 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       } else {
         await _save(courseId!, courseTeacherId!, examinerId!, partAAssignee, partBAssignee);
       }
+    }
+  }
+
+  Future<void> _deleteAssignment({
+    required String courseId,
+    required bool sessional,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete teacher assignment?'),
+        content: Text(
+          sessional
+              ? 'এই Sessional course-এর Course Teacher assignment মুছে যাবে।'
+              : 'এই Theory course-এর Course Teacher, Examiner এবং Part A/B duty assignment মুছে যাবে।',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete assignment'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() { _saving = true; _error = null; });
+    try {
+      await ApiClient.delete(
+        sessional ? '/admin/component-assignments' : '/admin/final-part-assignments',
+        body: {'course_id': courseId, 'batch': '2022-23'},
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Teacher assignment মুছে ফেলা হয়েছে।')),
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -290,9 +350,15 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                       leading: CircleAvatar(backgroundColor: AppColors.primary.withOpacity(.2),
                         child: const Icon(Icons.menu_book_outlined, color: AppColors.charcoal)),
                       title: Text('${a['code']} · ${a['title']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('Course Teacher: ${a['course_teacher_name'] ?? 'Not assigned'}\nExaminer: ${a['examiner_name'] ?? 'Not assigned'}\nPart A: ${a['part_a_assignee'] == 'course_teacher' ? 'Course Teacher' : 'Examiner'} · Part B: ${a['part_b_assignee'] == 'course_teacher' ? 'Course Teacher' : 'Examiner'}'),
+                      subtitle: Text('Course Teacher: ${a['course_teacher_name'] ?? 'Not assigned'}\nExaminer: ${a['examiner_name'] ?? 'Not assigned'}\nPart A: ${a['part_a_assignee'] == 'course_teacher' ? 'Course Teacher' : a['part_a_assignee'] == 'examiner' ? 'Examiner' : 'Not assigned'} · Part B: ${a['part_b_assignee'] == 'course_teacher' ? 'Course Teacher' : a['part_b_assignee'] == 'examiner' ? 'Examiner' : 'Not assigned'}'),
                       isThreeLine: true,
-                      trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _saving ? null : () => _openForm(existing: a)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(icon: const Icon(Icons.edit_outlined), onPressed: _saving ? null : () => _openForm(existing: a)),
+                          IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: _saving ? null : () => _deleteAssignment(courseId: a['course_id'].toString(), sessional: false)),
+                        ],
+                      ),
                     ),
                   )),
                   ..._componentAssignments
@@ -309,14 +375,24 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
                               subtitle: Text(
                                 'Sessional · একক Course Teacher: ${assigned['teacher_name'] ?? 'Not assigned'}',
                               ),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.edit_outlined),
-                                onPressed: _saving
-                                    ? null
-                                    : () => _openForm(existing: {
-                                          'course_id': assigned['course_id'],
-                                          'course_teacher_id': assigned['teacher_id'],
-                                        }),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.edit_outlined),
+                                    onPressed: _saving ? null : () => _openForm(existing: {
+                                      'course_id': assigned['course_id'],
+                                      'course_teacher_id': assigned['teacher_id'],
+                                    }),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                                    onPressed: _saving ? null : () => _deleteAssignment(
+                                      courseId: assigned['course_id'].toString(),
+                                      sessional: true,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           )),
