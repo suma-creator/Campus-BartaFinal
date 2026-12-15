@@ -18,6 +18,7 @@ import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'notice_board_screen.dart';
+import 'class_routine_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -116,6 +117,8 @@ class HomeScreen extends StatelessWidget {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DirectoryScreen()));
     } else if (item.label == 'My Results') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ResultsScreen()));
+    } else if (item.label == 'Class Routine') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClassRoutineScreen(user: user)));
     } else if (item.label == 'Attendance') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceScreen(userRole: user.role)));
     } else {
@@ -471,6 +474,10 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAssignmentsScreen()));
                     } else if (feature.label == 'Notices') {
                       _openNotices();
+                    } else if (feature.label == 'Routine') {
+                      Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => ClassRoutineScreen(user: widget.user),
+                      ));
                     } else {
                       _showModuleMessage(feature.label);
                     }
@@ -755,7 +762,9 @@ class _StudentDashboardState extends State<_StudentDashboard> {
         break;
       case 1:
         setState(() => _selectedTab = 0);
-        _showComingSoon('Class routine');
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ClassRoutineScreen(user: widget.user),
+        ));
         break;
       case 2:
         setState(() => _selectedTab = 0);
