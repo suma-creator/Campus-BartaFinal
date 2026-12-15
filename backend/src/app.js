@@ -18,6 +18,9 @@ app.get('/health', (req, res) => {
 // Authentication
 app.use('/api/auth', require('./routes/auth'));
 
+// Authenticated academic calendar; only admins can manage events.
+app.use('/api/calendar', requireAuth, require('./routes/calendar'));
+
 // Authenticated class routine feed; only admins can modify entries.
 app.use('/api/routine', requireAuth, require('./routes/routine'));
 
