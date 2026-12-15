@@ -20,6 +20,7 @@ import 'settings_screen.dart';
 import 'notice_board_screen.dart';
 import 'class_routine_screen.dart';
 import 'academic_calendar_screen.dart';
+import 'cr_announcements_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -228,6 +229,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     _Feature('Calendar', Icons.calendar_month_outlined),
     _Feature('Results', Icons.fact_check_outlined),
     _Feature('Notices', Icons.campaign_outlined),
+    _Feature('CR Announcements', Icons.record_voice_over_outlined),
     _Feature('Moderation', Icons.shield_outlined),
   ];
 
@@ -477,6 +479,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAssignmentsScreen()));
                     } else if (feature.label == 'Notices') {
                       _openNotices();
+                    } else if (feature.label == 'CR Announcements') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'admin')));
                     } else if (feature.label == 'Routine') {
                       Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => ClassRoutineScreen(user: widget.user),
@@ -668,6 +672,10 @@ class _StudentDashboardState extends State<_StudentDashboard> {
 
   void _openNotices() {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
+  }
+
+  void _openCrAnnouncements() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'student')));
   }
 
   void _openResults() {
@@ -1062,6 +1070,11 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                   onTap: _openNotices,
                 ),
                 _StudentActionTile(
+                  icon: Icons.record_voice_over_outlined,
+                  label: _tr(context, 'CR Announcements'),
+                  onTap: _openCrAnnouncements,
+                ),
+                _StudentActionTile(
                   icon: Icons.menu_book_outlined,
                   label: _tr(context, 'Question Bank'),
                   onTap: () => _showComingSoon('Question Bank'),
@@ -1215,6 +1228,10 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
   }
 
+  void _openCrAnnouncements() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'teacher')));
+  }
+
   void _message(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_tr(context, '$feature is not connected yet.'))),
@@ -1259,6 +1276,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                   builder: (_) => ProfileScreen(user: widget.user),
                 ));
               },
+            ),
+            ListTile(
+              leading: const Icon(Icons.record_voice_over_outlined),
+              title: Text(_tr(context, 'CR Announcements')),
+              onTap: () { Navigator.pop(sheetContext); _openCrAnnouncements(); },
             ),
             ListTile(
               leading: const Icon(Icons.contacts_outlined),
