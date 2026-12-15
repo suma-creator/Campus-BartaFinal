@@ -89,7 +89,7 @@ class RoutineService {
       final response = await ApiClient.get('/routine/batches');
       return (response['batches'] as List? ?? []).map((e) => e.toString()).toList();
     } catch (_) {
-      return const ['4Y1S', '3Y2S', '3Y1S', '2Y1S', '1Y2S', '1Y1S'];
+      return const ['4Y2S', '4Y1S', '3Y2S', '3Y1S', '2Y2S', '2Y1S', '1Y2S', '1Y1S'];
     }
   }
 
