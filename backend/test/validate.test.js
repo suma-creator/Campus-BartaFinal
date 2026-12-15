@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseMark, parseEntries, parseAttendance, parseAttendanceSession } = require('../src/validate');
+const { parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent } = require('../src/validate');
 
 const id = '123e4567-e89b-42d3-a456-426614174000';
 test('marks validation rejects blank, text, negative, above max, too many decimals', () => {
@@ -36,4 +36,17 @@ test('attendance session query validation', () => {
   });
   assert.throws(() => parseAttendanceSession('2026-02-30', '1'), (e) => e.status === 400);
   assert.throws(() => parseAttendanceSession('2026-08-01', '5'), (e) => e.status === 400);
+});
+
+test('academic calendar validates event dates, types and title', () => {
+  const event = parseCalendarEvent({
+    title: 'Semester Final Examination', event_type: 'exam',
+    starts_on: '2027-01-10', ends_on: '2027-01-18',
+    all_day: true, is_published: true
+  });
+  assert.equal(event.title, 'Semester Final Examination');
+  assert.equal(event.eventType, 'exam');
+  assert.throws(() => parseCalendarEvent({ title: 'x', starts_on: '2027-02-30', ends_on: '2027-03-01' }), (e) => e.status === 400);
+  assert.throws(() => parseCalendarEvent({ title: 'Test', event_type: 'unknown', starts_on: '2027-01-01', ends_on: '2027-01-01' }), (e) => e.status === 400);
+  assert.throws(() => parseCalendarEvent({ title: 'Test', starts_on: '2027-01-02', ends_on: '2027-01-01' }), (e) => e.status === 400);
 });
