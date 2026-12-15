@@ -364,7 +364,13 @@ router.post('/:id/attendance', async (req, res) => {
     await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     const attendanceAssignment = await assertAttendanceAssignment(c, sheet, req.user.id);
-    if (sheet.teacher_status !== 'draft' || attendanceAssignment?.submitted_at) throw new ApiError(409, LOCKED_MSG);
+    // Theory attendance is independent of marks submission. A Course Teacher may
+    // submit CT/final marks first and still record attendance until publication.
+    // Sessional attendance remains locked by its own component submission.
+    if (sheet.status === 'published' ||
+        (sheet.course_type === 'sessional' && attendanceAssignment?.submitted_at)) {
+      throw new ApiError(409, LOCKED_MSG);
+    }
     const roster = await S.loadRoster(c, sheet);
     const ids = new Set(roster.map((r) => r.id));
     if (records.length !== ids.size || records.some((r) => !ids.has(r.student_id))) {
