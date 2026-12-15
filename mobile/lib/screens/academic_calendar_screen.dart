@@ -23,10 +23,10 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
   }
   String date(String value){final d=DateTime.parse(value);const m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return '${d.day} ${m[d.month-1]} ${d.year}';}
   String monthLabel(DateTime value){const m=['January','February','March','April','May','June','July','August','September','October','November','December'];return '${m[value.month-1]} ${value.year}';}
-  void changeMonth(int delta){setState(()=>selectedMonth=DateTime(selectedMonth.year,selectedMonth.month+delta));load();}
+  void changeMonth(int delta){setState((){selectedMonth=DateTime(selectedMonth.year,selectedMonth.month+delta);events=[];});load();}
   Future<void> chooseMonth()async{
     final picked=await showDatePicker(context:context,initialDate:selectedMonth,firstDate:DateTime(2020),lastDate:DateTime(2040),initialDatePickerMode:DatePickerMode.year);
-    if(picked!=null){setState(()=>selectedMonth=DateTime(picked.year,picked.month));await load();}
+    if(picked!=null){setState((){selectedMonth=DateTime(picked.year,picked.month);events=[];});await load();}
   }
   Color color(String t)=>switch(t){'exam'=>Colors.deepOrange,'admission'=>Colors.purple,'registration'=>Colors.blue,'holiday'=>Colors.green,_=>AppColors.primary};
   Future<void> edit([CalendarEvent? old]) async{
