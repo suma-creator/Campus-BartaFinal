@@ -57,7 +57,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
 
   Future<void> _download() async {
     final detail = _detail;
-    if (detail == null || detail.locked) return;
+    if (detail == null || detail.locked || detail.students.isEmpty) return;
     setState(() => _downloading = true);
     try {
       await ExcelMarksService.downloadTemplate(detail.id, part: detail.independentFinalPart ? detail.finalPart : null);
@@ -70,7 +70,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
 
   Future<void> _upload() async {
     final detail = _detail;
-    if (detail == null || detail.locked) return;
+    if (detail == null || detail.locked || detail.students.isEmpty) return;
     setState(() => _uploading = true);
     try {
       final picked = await FilePicker.platform.pickFiles(
@@ -217,13 +217,13 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                               const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('Your marks have been submitted and are locked.')))
                             else ...[
                               FilledButton.icon(
-                                onPressed: _downloading ? null : _download,
+                                onPressed: _downloading || detail.students.isEmpty ? null : _download,
                                 icon: _downloading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download_outlined),
                                 label: Text(_downloading ? 'Preparing template...' : 'Download Excel Template'),
                               ),
                               const SizedBox(height: 8),
                               OutlinedButton.icon(
-                                onPressed: _uploading || _saving ? null : _upload,
+                                onPressed: _uploading || _saving || detail.students.isEmpty ? null : _upload,
                                 icon: _uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.upload_file_outlined),
                                 label: Text(_uploading ? 'Validating Excel...' : 'Upload Completed Excel'),
                               ),
@@ -251,7 +251,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                                 )),
                               const SizedBox(height: 8),
                               FilledButton.icon(
-                                onPressed: _saving || _uploading ? null : _submit,
+                                onPressed: _saving || _uploading || detail.students.isEmpty ? null : _submit,
                                 icon: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.lock_outline),
                                 label: Text(_saving ? 'Please wait...' : 'Submit and Lock Marks'),
                               ),
