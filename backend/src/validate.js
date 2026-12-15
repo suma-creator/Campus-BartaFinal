@@ -109,4 +109,14 @@ function parseCalendarEvent(body = {}) {
     allDay: body.all_day !== false, location, isPublished: body.is_published !== false };
 }
 
-module.exports = { isUuid, parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent };
+
+function parseCrAnnouncement(body = {}) {
+  const title = typeof body.title === 'string' ? body.title.trim().slice(0, 160) : '';
+  const text = typeof body.body === 'string' ? body.body.trim().slice(0, 6000) : '';
+  if (title.length < 3 || !text) {
+    throw new ApiError(400, 'A title of at least 3 characters and announcement details are required');
+  }
+  return { title, body: text };
+}
+
+module.exports = { isUuid, parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent, parseCrAnnouncement };
