@@ -125,7 +125,9 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
   Future<void> _submit() async {
     final detail = _detail;
     if (detail == null || detail.locked) return;
-    final role = detail.role == 'course_teacher' ? 'Course Teacher · Part ${detail.finalPart}' : 'Examiner · Part ${detail.finalPart}';
+    final role = detail.finalPart == 'CT'
+        ? 'Course Teacher · CT Marks'
+        : detail.role == 'course_teacher' ? 'Course Teacher · Part ${detail.finalPart}' : 'Examiner · Part ${detail.finalPart}';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -187,7 +189,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                             decoration: const InputDecoration(labelText: 'Assigned theory course', border: OutlineInputBorder()),
                             items: _assignments.map((item) => DropdownMenuItem(
                               value: item.key,
-                              child: Text('${item.code} • ${item.role == 'course_teacher' ? 'Course Teacher · Part ${item.finalPart}' : 'Examiner · Part ${item.finalPart}'} (${item.batch})', overflow: TextOverflow.ellipsis),
+                              child: Text('${item.code} • ${item.finalPart == 'CT' ? 'Course Teacher · CT Marks' : item.role == 'course_teacher' ? 'Course Teacher · Part ${item.finalPart}' : 'Examiner · Part ${item.finalPart}'} (${item.batch})', overflow: TextOverflow.ellipsis),
                             )).toList(),
                             onChanged: (value) {
                               if (value == null) return;
@@ -206,7 +208,7 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                                 Wrap(spacing: 8, children: [
                                   Chip(label: Text('Batch ${detail.batch}')),
                                   Chip(label: Text(detail.role == 'course_teacher' ? 'Course Teacher' : 'Examiner')),
-                                  Chip(label: Text('Final Part ${detail.finalPart}')),
+                                  Chip(label: Text(detail.finalPart == 'CT' ? 'CT Marks' : 'Final Part ${detail.finalPart}')),
                                   Chip(label: Text(detail.locked ? 'Locked' : 'Draft')),
                                 ]),
                               ]),
@@ -227,7 +229,12 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                               ),
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
-                                child: Text('${detail.role == 'course_teacher' ? 'Course Teacher: CT-1 to CT-4 + this assigned Final Part.' : 'Examiner: this assigned Final Part only.'} Attendance is calculated separately.', style: const TextStyle(color: AppColors.gray)),
+                                child: Text(detail.finalPart == 'CT'
+                                    ? 'Course Teacher: CT-1 to CT-4. Final Part A/B is assigned separately. Attendance is calculated separately.'
+                                    : detail.role == 'course_teacher'
+                                        ? 'Course Teacher: CT-1 to CT-4 + this assigned Final Part. Attendance is calculated separately.'
+                                        : 'Examiner: this assigned Final Part only. Attendance is calculated separately.',
+                                  style: const TextStyle(color: AppColors.gray)),
                               ),
                               const SizedBox(height: 14),
                               Text('Course roster · ${detail.students.length} students', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
