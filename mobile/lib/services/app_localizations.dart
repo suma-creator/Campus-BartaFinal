@@ -88,7 +88,6 @@ class AppLocalizations {
       'Course Management': 'কোর্স ব্যবস্থাপনা',
       'Teacher Assignment': 'শিক্ষক নিয়োগ',
       'Result Management': 'ফলাফল ব্যবস্থাপনা',
-      'Academic Calendar': 'একাডেমিক ক্যালেন্ডার',
       'Language Settings': 'ভাষা সেটিংস',
       'Change language': 'ভাষা পরিবর্তন করুন',
       'Choose language': 'ভাষা নির্বাচন করুন',
