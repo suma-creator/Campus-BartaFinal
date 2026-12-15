@@ -394,6 +394,16 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                         _openNotices();
                       },
                     ),
+                    ListTile(
+                      leading: const Icon(Icons.record_voice_over_outlined),
+                      title: Text(_tr(context, 'CR Announcements')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const CrAnnouncementsScreen(userRole: 'admin'),
+                        ));
+                      },
+                    ),
                   ],
                 ),
               ),
