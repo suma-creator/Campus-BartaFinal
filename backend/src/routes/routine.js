@@ -58,8 +58,10 @@ router.get('/', async (req, res) => {
   const values = [departmentId];
   let where = 'department_id=$1 and is_active=true and effective_from <= current_date and (effective_until is null or effective_until >= current_date)';
   if (req.user.role === 'student') {
-    if (!req.user.batch) throw new ApiError(400, 'Student batch is not set in profile');
-    values.push(req.user.batch);
+    const semester = Number(req.user.current_semester);
+    if (!Number.isInteger(semester) || semester < 1 || semester > 8) throw new ApiError(400, 'Student current semester is not set in profile');
+    const routineBatch = `${Math.ceil(semester / 2)}Y${semester % 2 === 0 ? 2 : 1}S`;
+    values.push(routineBatch);
     where += ' and batch=$2';
   } else if (req.user.role === 'teacher') {
     values.push(req.user.id);
@@ -86,11 +88,10 @@ router.get('/batches', async (req, res) => {
   const departmentId = await departmentFor(req.user);
   const { rows } = await pool.query(
     `select batch from (
-       select distinct batch from users where department_id=$1 and role='student'
-         and status='active' and deleted_at is null and batch is not null
+       values ('4Y1S'),('3Y2S'),('3Y1S'),('2Y1S'),('1Y2S')
        union
        select distinct batch from class_routine_entries where department_id=$1 and is_active=true
-     ) b order by batch`, [departmentId]);
+     ) b(batch) order by batch`, [departmentId]);
   res.json({ batches: rows.map(r => r.batch) });
 });
 
