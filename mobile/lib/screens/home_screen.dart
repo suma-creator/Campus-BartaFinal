@@ -1186,6 +1186,10 @@ class _TeacherDashboard extends StatefulWidget {
 class _TeacherDashboardState extends State<_TeacherDashboard> {
   int _selectedTab = 0;
 
+  void _openNotices() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
+  }
+
   void _message(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_tr(context, '$feature is not connected yet.'))),
