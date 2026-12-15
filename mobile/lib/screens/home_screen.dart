@@ -469,6 +469,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminCoursesScreen()));
                     } else if (feature.label == 'Assignments') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAssignmentsScreen()));
+                    } else if (feature.label == 'Notices') {
+                      _openNotices();
                     } else {
                       _showModuleMessage(feature.label);
                     }
