@@ -19,6 +19,7 @@ import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'notice_board_screen.dart';
 import 'class_routine_screen.dart';
+import 'academic_calendar_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -121,6 +122,8 @@ class HomeScreen extends StatelessWidget {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClassRoutineScreen(user: user)));
     } else if (item.label == 'Attendance') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceScreen(userRole: user.role)));
+    } else if (item.label == 'Calendar') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => AcademicCalendarScreen(userRole: user.role)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_tr(context, '${item.label} module is not connected yet.'))),
@@ -378,7 +381,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       title: Text(_tr(context, 'Academic Calendar')),
                       onTap: () {
                         Navigator.pop(context);
-                        _showModuleMessage('Calendar');
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => AcademicCalendarScreen(userRole: widget.user.role)));
                       },
                     ),
                     ListTile(
@@ -478,6 +481,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => ClassRoutineScreen(user: widget.user),
                       ));
+                    } else if (feature.label == 'Calendar') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => AcademicCalendarScreen(userRole: widget.user.role)));
                     } else {
                       _showModuleMessage(feature.label);
                     }
@@ -672,11 +677,11 @@ class _StudentDashboardState extends State<_StudentDashboard> {
   }
 
   void _openAttendance() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const AttendanceScreen(userRole: 'student'),
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AttendanceScreen(userRole: 'student')));
+  }
+
+  void _openCalendar() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AcademicCalendarScreen(userRole: 'student')));
   }
 
 
@@ -1064,7 +1069,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 _StudentActionTile(
                   icon: Icons.calendar_month_outlined,
                   label: _tr(context, 'Calendar'),
-                  onTap: () => _showComingSoon('Academic Calendar'),
+                  onTap: _openCalendar,
                 ),
                 _StudentActionTile(
                   icon: Icons.contacts_outlined,
@@ -1556,7 +1561,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 _StudentActionTile(
                   icon: Icons.calendar_month_outlined,
                   label: _tr(context, 'Calendar'),
-                  onTap: () => _message('Academic calendar'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AcademicCalendarScreen(userRole: 'teacher'))),
                 ),
                 _StudentActionTile(
                   icon: Icons.notifications_none_outlined,
