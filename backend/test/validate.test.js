@@ -68,3 +68,21 @@ test('academic calendar date filters reject impossible dates', () => {
   assert.throws(() => parseCalendarQueryDate('2027-13-01', 'to'), (e) => e.status === 400);
   assert.throws(() => parseCalendarQueryDate('not-a-date', 'from'), (e) => e.status === 400);
 });
+
+
+test('routine validation checks time ranges, teacher IDs and effective dates', () => {
+  const { validateRoutineEntry } = require('../src/routes/routine');
+  const valid = {
+    batch: '2Y1S', course_code: 'ICT 2101', day_of_week: 1,
+    starts_at: '09:25', ends_at: '10:40',
+    effective_from: '2026-12-01', effective_until: '2027-01-31'
+  };
+  const parsed = validateRoutineEntry(valid);
+  assert.equal(parsed.batch, '2Y1S');
+  assert.equal(parsed.effectiveFrom, '2026-12-01');
+  assert.equal(parsed.effectiveUntil, '2027-01-31');
+  assert.throws(() => validateRoutineEntry({ ...valid, effective_from: '2027-02-30' }), (e) => e.status === 400);
+  assert.throws(() => validateRoutineEntry({ ...valid, effective_until: '2026-11-30' }), (e) => e.status === 400);
+  assert.throws(() => validateRoutineEntry({ ...valid, teacher_id: 'not-a-uuid' }), (e) => e.status === 400);
+  assert.throws(() => validateRoutineEntry({ ...valid, starts_at: '10:40', ends_at: '09:25' }), (e) => e.status === 400);
+});
