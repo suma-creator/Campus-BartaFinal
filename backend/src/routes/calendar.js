@@ -3,7 +3,7 @@ const { pool } = require('../db');
 const { ApiError } = require('../errors');
 const { requireRole } = require('../auth');
 
-const { parseCalendarEvent } = require('../validate');
+const { parseCalendarEvent, parseCalendarQueryDate, isUuid } = require('../validate');
 
 router.get('/', async (req, res) => {
   const admin = req.user.role === 'admin';
@@ -37,6 +37,7 @@ router.post('/', requireRole('admin'), async (req, res) => {
 });
 
 router.put('/:id', requireRole('admin'), async (req, res) => {
+  if (!isUuid(req.params.id)) throw new ApiError(400, 'Invalid calendar event id');
   const e = parseCalendarEvent(req.body);
   const { rows } = await pool.query(
     'update academic_calendar_events set title=$1,description=$2,event_type=$3,starts_on=$4,ends_on=$5,all_day=$6,location=$7,is_published=$8,updated_by=$9,updated_at=now() ' +
@@ -47,6 +48,7 @@ router.put('/:id', requireRole('admin'), async (req, res) => {
 });
 
 router.delete('/:id', requireRole('admin'), async (req, res) => {
+  if (!isUuid(req.params.id)) throw new ApiError(400, 'Invalid calendar event id');
   const { rowCount } = await pool.query(
     'update academic_calendar_events set is_active=false,updated_by=$1,updated_at=now() where id=$2 and is_active=true',
     [req.user.id,req.params.id]);
