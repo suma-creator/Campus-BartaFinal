@@ -66,6 +66,7 @@ class AppLocalizations {
       'events': 'টি ইভেন্ট',
       'Results': 'ফলাফল',
       'Notices': 'নোটিশ',
+      'CR Announcements': 'সিআর ঘোষণা',
       'Moderation': 'মডারেশন',
       'Directory': 'ডিরেক্টরি',
       'Class Routine': 'ক্লাস রুটিন',
