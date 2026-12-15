@@ -31,6 +31,13 @@ class ApiClient {
     return _send('POST', path, body: body);
   }
 
+  static Future<dynamic> delete(
+    String path, {
+    Map<String, dynamic>? body,
+  }) {
+    return _send('DELETE', path, body: body);
+  }
+
   static Future<dynamic> put(
     String path, {
     Map<String, dynamic>? body,
@@ -124,6 +131,7 @@ class ApiClient {
       final request = switch (method) {
         'GET' => http.get(uri, headers: headers),
         'PUT' => http.put(uri, headers: headers, body: encodedBody),
+        'DELETE' => http.delete(uri, headers: headers, body: encodedBody),
         _ => http.post(uri, headers: headers, body: encodedBody),
       };
 
