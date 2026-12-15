@@ -54,7 +54,7 @@ class _AdminResultsScreenState extends State<AdminResultsScreen> {
 
   Future<void> _correction(AdminResultSheet sheet) async {
     final reason = TextEditingController();
-    String component = 'both';
+    String component = 'all';
     final approved = await showDialog<bool>(context: context, builder: (dialogContext) =>
       StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
         title: const Text('Authorize correction'),
@@ -67,6 +67,7 @@ class _AdminResultsScreenState extends State<AdminResultsScreen> {
               DropdownMenuItem(value: 'teacher', child: Text('Course Teacher / CT')),
               DropdownMenuItem(value: 'part_a', child: Text('Final Part A')),
               DropdownMenuItem(value: 'part_b', child: Text('Final Part B')),
+              DropdownMenuItem(value: 'both', child: Text('Both final parts')),
               DropdownMenuItem(value: 'all', child: Text('All theory components')),
             ],
             onChanged: (v) { if (v != null) setDialogState(() => component = v); }),
