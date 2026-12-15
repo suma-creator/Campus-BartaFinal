@@ -45,7 +45,7 @@ async function requireAuth(req, res, next, options = {}) {
 
   // Read the application profile and permissions from our database
   const { rows } = await pool.query(
-    `SELECT id, email, name, role, status, login_id, must_change_password, deleted_at, department_id, batch, section
+    `SELECT id, email, name, role, status, login_id, must_change_password, deleted_at, department_id, batch, section, current_semester
      FROM public.users
      WHERE id = $1`,
     [authUser.id]
@@ -68,6 +68,7 @@ async function requireAuth(req, res, next, options = {}) {
     mustChangePassword: user.must_change_password === true,
     department_id: user.department_id,
     batch: user.batch,
+    current_semester: user.current_semester,
     section: user.section
   };
 
