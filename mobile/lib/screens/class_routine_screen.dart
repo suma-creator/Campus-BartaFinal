@@ -46,6 +46,7 @@ class _ClassRoutineScreenState extends State<ClassRoutineScreen> {
       setState(() {
         _batches = batches;
         if (_batch == null && batches.isNotEmpty) _batch = batches.first;
+        _allEntries = entries;
         _entries = _isStudent ? entries : (_batch == null ? entries : entries.where((e) => e.batch == _batch).toList());
         _loading = false;
       });
