@@ -85,12 +85,14 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('কোনো active ICT Teacher account পাওয়া যায়নি।')));
       return;
     }
-    if (_teachers.length < 2) {
-      final selected = existing == null ? null : _courses.firstWhere((c) => c['id'].toString() == existing['course_id']?.toString(), orElse: () => <String, dynamic>{});
-      if (selected?['course_type'] != 'sessional') {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Theory course-এর জন্য আলাদা Course Teacher ও Examiner হিসেবে অন্তত ২ জন active ICT Teacher প্রয়োজন।')));
-        return;
-      }
+    final initialCourseId = existing?['course_id']?.toString() ?? _courses.first['id'].toString();
+    final initialCourse = _courses.firstWhere(
+      (c) => c['id'].toString() == initialCourseId,
+      orElse: () => <String, dynamic>{},
+    );
+    if (_teachers.length < 2 && initialCourse['course_type'] != 'sessional') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Theory course-এর জন্য আলাদা Course Teacher ও Examiner হিসেবে অন্তত ২ জন active ICT Teacher প্রয়োজন।')));
+      return;
     }
 
     String? courseId = existing?['course_id']?.toString();
