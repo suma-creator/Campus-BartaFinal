@@ -11,7 +11,7 @@ class TheoryAssignment {
 
   factory TheoryAssignment.fromJson(Map<String, dynamic> json, {bool independent = false}) {
     final part = (independent ? json['part'] : json['final_part']).toString();
-    final role = json['role']?.toString();
+    final role = json['role']?.toString() ?? (independent ? '' : 'course_teacher');
     if (independent && role != 'course_teacher' && role != 'examiner') {
       throw const FormatException('Admin assignment is incomplete: Course Teacher/Examiner role is missing.');
     }
@@ -41,14 +41,12 @@ class TheorySheetDetail {
     final sheet = Map<String, dynamic>.from(json['sheet'] as Map);
     final course = Map<String, dynamic>.from(sheet['course'] as Map);
     final part = (independent ? sheet['part'] : sheet['my_final_part']).toString();
+    final role = sheet['my_role']?.toString() ?? (independent ? '' : 'course_teacher');
+    if (independent && role != 'course_teacher' && role != 'examiner') {
+      throw const FormatException('Admin assignment is incomplete: teacher role is missing.');
+    }
     return TheorySheetDetail(id: sheet['id'].toString(), batch: sheet['batch'].toString(),
-      role: (() {
-        final role = sheet['my_role']?.toString();
-        if (independent && role != 'course_teacher' && role != 'examiner') {
-          throw const FormatException('Admin assignment is incomplete: teacher role is missing.');
-        }
-        return role ?? 'course_teacher';
-      })(), finalPart: part,
+      role: role, finalPart: part,
       locked: sheet['locked'] == true, code: course['code'].toString(), title: course['title'].toString(),
       credit: (course['credit'] as num?)?.toDouble() ?? 0,
       students: (json['students'] as List).map((x) => Map<String, dynamic>.from(x as Map)).toList(),
