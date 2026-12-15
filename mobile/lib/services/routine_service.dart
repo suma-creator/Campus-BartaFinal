@@ -77,8 +77,12 @@ class RoutineService {
   }
 
   static Future<List<String>> getBatches() async {
-    final response = await ApiClient.get('/routine/batches');
-    return (response['batches'] as List? ?? []).map((e) => e.toString()).toList();
+    try {
+      final response = await ApiClient.get('/routine/batches');
+      return (response['batches'] as List? ?? []).map((e) => e.toString()).toList();
+    } catch (_) {
+      return const ['1Y2S', '2Y1S', '3Y1S', '3Y2S', '4Y1S'];
+    }
   }
 
   static Future<void> create(Map<String, dynamic> data) async {
