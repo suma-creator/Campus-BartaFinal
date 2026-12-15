@@ -65,7 +65,7 @@ router.get('/', async (req, res) => {
     where += ' and batch=$2';
   } else if (req.user.role === 'teacher') {
     values.push(req.user.id);
-    where += ' and teacher_id=$2';
+    where += ' and (teacher_id=$2 or teacher_id is null)';
   } else if (req.query.batch) {
     values.push(text(req.query.batch, 30));
     where += ' and batch=$2';
