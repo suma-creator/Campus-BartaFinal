@@ -3,26 +3,7 @@ const { pool } = require('../db');
 const { ApiError } = require('../errors');
 const { requireRole } = require('../auth');
 
-const TYPES = new Set(['academic', 'exam', 'admission', 'registration', 'holiday', 'other']);
-const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
-function eventInput(body = {}) {
-  const title = clean(body.title, 160);
-  const description = clean(body.description, 3000) || null;
-  const eventType = clean(body.event_type, 30) || 'academic';
-  const startsOn = clean(body.starts_on, 10);
-  const endsOn = clean(body.ends_on, 10);
-  const location = clean(body.location, 180) || null;
-  if (title.length < 2 || !TYPES.has(eventType) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(startsOn) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(endsOn) || endsOn < startsOn ||
-      (body.all_day !== undefined && typeof body.all_day !== 'boolean') ||
-      (body.is_published !== undefined && typeof body.is_published !== 'boolean')) {
-    throw new ApiError(400, 'Enter a title, valid dates, event type and valid options');
-  }
-  return { title, description, eventType, startsOn, endsOn,
-    allDay: body.all_day !== false, location,
-    isPublished: body.is_published !== false };
-}
+const { parseCalendarEvent } = require('../validate');
 
 router.get('/', async (req, res) => {
   const admin = req.user.role === 'admin';
@@ -46,7 +27,7 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', requireRole('admin'), async (req, res) => {
-  const e = eventInput(req.body);
+  const e = parseCalendarEvent(req.body);
   const { rows } = await pool.query(
     'insert into academic_calendar_events (title,description,event_type,starts_on,ends_on,all_day,location,is_published,created_by,updated_by) ' +
     'values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) ' +
