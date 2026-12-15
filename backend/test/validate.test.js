@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent } = require('../src/validate');
+const { parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent, parseCrAnnouncement } = require('../src/validate');
 
 const id = '123e4567-e89b-42d3-a456-426614174000';
 test('marks validation rejects blank, text, negative, above max, too many decimals', () => {
@@ -49,4 +49,13 @@ test('academic calendar validates event dates, types and title', () => {
   assert.throws(() => parseCalendarEvent({ title: 'x', starts_on: '2027-02-30', ends_on: '2027-03-01' }), (e) => e.status === 400);
   assert.throws(() => parseCalendarEvent({ title: 'Test', event_type: 'unknown', starts_on: '2027-01-01', ends_on: '2027-01-01' }), (e) => e.status === 400);
   assert.throws(() => parseCalendarEvent({ title: 'Test', starts_on: '2027-01-02', ends_on: '2027-01-01' }), (e) => e.status === 400);
+});
+
+test('CR announcement validation requires a title and body and enforces limits', () => {
+  const result = parseCrAnnouncement({ title: 'Class meeting', body: 'Meeting will be held tomorrow.' });
+  assert.equal(result.title, 'Class meeting');
+  assert.equal(result.body, 'Meeting will be held tomorrow.');
+  assert.throws(() => parseCrAnnouncement({ title: 'ab', body: 'Details' }), (e) => e.status === 400);
+  assert.throws(() => parseCrAnnouncement({ title: 'Valid title', body: '   ' }), (e) => e.status === 400);
+  assert.equal(parseCrAnnouncement({ title: '  A title  ', body: '  Body  ' }).body, 'Body');
 });
