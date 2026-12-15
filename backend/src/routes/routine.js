@@ -41,11 +41,11 @@ async function checkConflicts(client, item, departmentId, ignoreId) {
         and day_of_week=$2 and starts_at < $4::time and ends_at > $3::time
         and (effective_until is null or effective_until >= $5::date)
         and ($6::uuid is null or id <> $6)
-        and (room is not null and room=$7 or
+        and (batch=$10 or room is not null and room=$7 or
              teacher_id is not null and teacher_id=$8::uuid or
              teacher_id is null and $9::text is not null and upper(teacher_initials)=upper($9))`,
     [departmentId, item.day, item.startsAt, item.endsAt, item.effectiveFrom, ignoreId || null,
-      item.room, item.teacherId, item.teacherInitials]
+      item.room, item.teacherId, item.teacherInitials, item.batch]
   );
   if (rows.length) {
     const conflict = rows[0];
