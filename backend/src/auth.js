@@ -65,7 +65,10 @@ async function requireAuth(req, res, next, options = {}) {
     role: user.role,
     status: user.status,
     loginId: user.login_id,
-    mustChangePassword: user.must_change_password === true,\n    department_id: user.department_id,\n    batch: user.batch,\n    section: user.section
+    mustChangePassword: user.must_change_password === true,
+    department_id: user.department_id,
+    batch: user.batch,
+    section: user.section
   };
 
   if (req.user.mustChangePassword && !options.allowPasswordChange) {
