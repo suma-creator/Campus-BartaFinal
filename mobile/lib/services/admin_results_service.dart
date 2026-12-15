@@ -1,16 +1,22 @@
 import 'api_client.dart';
 
 class AdminResultSheet {
-  final String id, batch, status, teacherStatus, examinerStatus, code, title;
+  final String id, batch, status, teacherStatus, examinerStatus, partAStatus, partBStatus, courseType, code, title;
   final int semesterNo;
   const AdminResultSheet({required this.id, required this.batch, required this.status,
-    required this.teacherStatus, required this.examinerStatus, required this.code,
+    required this.teacherStatus, required this.examinerStatus, required this.partAStatus,
+    required this.partBStatus, required this.courseType, required this.code,
     required this.title, required this.semesterNo});
-  bool get readyToPreview => teacherStatus == 'submitted' && examinerStatus == 'submitted';
+  bool get readyToPreview => courseType == 'sessional'
+      ? teacherStatus == 'submitted' && examinerStatus == 'submitted'
+      : teacherStatus == 'submitted' && partAStatus == 'submitted' && partBStatus == 'submitted';
   bool get canPublish => status == 'submitted' && readyToPreview;
   factory AdminResultSheet.fromJson(Map<String, dynamic> j) => AdminResultSheet(
     id: j['id'].toString(), batch: j['batch'].toString(), status: j['status'].toString(),
     teacherStatus: j['teacher_status'].toString(), examinerStatus: j['examiner_status'].toString(),
+    partAStatus: (j['part_a_status'] ?? 'draft').toString(),
+    partBStatus: (j['part_b_status'] ?? 'draft').toString(),
+    courseType: (j['course_type'] ?? 'theory').toString(),
     code: j['code'].toString(), title: j['title'].toString(),
     semesterNo: (j['semester_no'] as num).toInt());
 }
