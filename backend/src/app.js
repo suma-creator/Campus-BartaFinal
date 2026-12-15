@@ -24,8 +24,9 @@ app.use('/api/calendar', requireAuth, require('./routes/calendar'));
 // Authenticated class routine feed; only admins can modify entries.
 app.use('/api/routine', requireAuth, require('./routes/routine'));
 
-// Authenticated notice feed; write permissions are enforced inside the route.
+// Authenticated notice and CR announcement feeds.
 app.use('/api/notices', requireAuth, require('./routes/notices'));
+app.use('/api/cr-announcements', requireAuth, require('./routes/cr-announcements'));
 
 // Teacher routes
 app.use(
