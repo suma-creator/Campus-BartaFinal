@@ -15,7 +15,9 @@ class TheoryAssignment {
     if (independent && role != 'course_teacher' && role != 'examiner') {
       throw const FormatException('Admin assignment is incomplete: Course Teacher/Examiner role is missing.');
     }
-    final status = independent ? json['part_${part.toLowerCase()}_status'].toString() : json['status'].toString();
+    final status = independent
+        ? (part == 'CT' ? json['teacher_status'] : json['part_${part.toLowerCase()}_status']).toString()
+        : json['status'].toString();
     final locked = independent ? status != 'draft' :
       (role == 'course_teacher' ? json['teacher_status'] : json['examiner_status']).toString() != 'draft';
     return TheoryAssignment(id: json['id'].toString(), batch: json['batch'].toString(), status: status,
@@ -28,14 +30,16 @@ class TheoryAssignment {
 class TheorySheetDetail {
   final String id, batch, role, finalPart, code, title;
   final double credit;
-  final bool locked, independentFinalPart;
+  final bool locked, independentFinalPart, ctLocked;
   final List<Map<String, dynamic>> students;
   const TheorySheetDetail({required this.id, required this.batch, required this.role, required this.finalPart,
     required this.locked, required this.code, required this.title, required this.credit,
-    required this.students, required this.independentFinalPart});
-  List<String> get markFields => role == 'course_teacher'
-      ? ['ct1', 'ct2', 'ct3', 'ct4', 'part_${finalPart.toLowerCase()}']
-      : ['part_${finalPart.toLowerCase()}'];
+    required this.students, required this.independentFinalPart, required this.ctLocked});
+  List<String> get markFields => finalPart == 'CT'
+      ? ['ct1', 'ct2', 'ct3', 'ct4']
+      : role == 'course_teacher'
+          ? [...(ctLocked ? const <String>[] : const ['ct1', 'ct2', 'ct3', 'ct4']), 'part_${finalPart.toLowerCase()}']
+          : ['part_${finalPart.toLowerCase()}'];
 
   factory TheorySheetDetail.fromJson(Map<String, dynamic> json, {bool independent = false}) {
     final sheet = Map<String, dynamic>.from(json['sheet'] as Map);
@@ -47,10 +51,11 @@ class TheorySheetDetail {
     }
     return TheorySheetDetail(id: sheet['id'].toString(), batch: sheet['batch'].toString(),
       role: role, finalPart: part,
-      locked: sheet['locked'] == true, code: course['code'].toString(), title: course['title'].toString(),
+      locked: sheet['locked'] == true, ctLocked: sheet['ct_locked'] == true,
+      code: course['code'].toString(), title: course['title'].toString(),
       credit: (course['credit'] as num?)?.toDouble() ?? 0,
       students: (json['students'] as List).map((x) => Map<String, dynamic>.from(x as Map)).toList(),
-      independentFinalPart: independent);
+      independentFinalPart: independent, ctLocked: sheet['ct_locked'] == true);
   }
 }
 
