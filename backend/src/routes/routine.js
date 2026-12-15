@@ -65,7 +65,17 @@ router.get('/', async (req, res) => {
     where += ' and batch=$2';
   } else if (req.user.role === 'teacher') {
     values.push(req.user.id);
-    where += ' and (teacher_id=$2 or teacher_id is null)';
+    where += ` and (
+      teacher_id=$2
+      or exists (
+        select 1
+          from courses c
+          join course_assignments ca
+            on ca.course_id=c.id
+           and ca.batch=class_routine_entries.batch
+           and ca.teacher_id=$2
+         where upper(c.code)=upper(class_routine_entries.course_code)
+      )`;
   } else if (req.query.batch) {
     values.push(text(req.query.batch, 30));
     where += ' and batch=$2';
