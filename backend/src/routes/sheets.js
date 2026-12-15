@@ -647,16 +647,32 @@ async function getExcelAssignment(sheet, userId, componentKey, part) {
   // Explicit part selection means independent Final Part A/B assignment.
   // Check it first because a teacher may also have a regular course assignment.
   const finalPart = String(part || '').toUpperCase();
+  if (finalPart === 'CT') {
+    const duty = await pool.query(
+      "select role from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+      [sheet.course_id, sheet.batch, userId]
+    );
+    if (!duty.rows[0]) throw new ApiError(403, 'You are not the Course Teacher for this course');
+    if (sheet.teacher_status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return { role: 'course_teacher', final_part: null, ct_only: true };
+  }
+
   if (finalPart === 'A' || finalPart === 'B') {
     const { rows } = await pool.query(
       `select a.part, ca.role from course_final_part_assignments a
-       left join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+       join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
        where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
       [sheet.course_id, sheet.batch, userId, finalPart]
     );
-    if (!rows[0]) throw new ApiError(403, `You are not assigned to Part ${finalPart}`);
+    if (!rows[0] || !['course_teacher', 'examiner'].includes(rows[0].role)) {
+      throw new ApiError(403, `You are not assigned to Final Part ${finalPart}`);
+    }
     if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
-    return { role: rows[0].role || 'examiner', final_part: finalPart };
+    return {
+      role: rows[0].role,
+      final_part: finalPart,
+      ct_locked: sheet.teacher_status !== 'draft'
+    };
   }
 
   const regular = await pool.query(
@@ -701,8 +717,10 @@ router.post('/:id/excel-preview', receiveExcel, async (req, res) => {
   const parsed = await parseWorkbook(req.file.buffer, { sheet, roster, assignment });
   const target = sheet.course_type === 'sessional'
     ? `/sheets/sessional/${sheet.id}/marks?component_key=${encodeURIComponent(assignment.component_key)}`
-    : assignment.final_part
-      ? `/sheets/final-parts/${sheet.id}/marks?part=${assignment.final_part}`
+    : assignment.ct_only
+      ? `/sheets/final-parts/${sheet.id}/marks?part=CT`
+      : assignment.final_part
+        ? `/sheets/final-parts/${sheet.id}/marks?part=${assignment.final_part}`
       : assignment.role === 'course_teacher'
         ? `/sheets/${sheet.id}/marks`
         : `/sheets/${sheet.id}/exam-marks`;
