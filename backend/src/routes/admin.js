@@ -370,6 +370,39 @@ router.post('/component-assignments', async (req, res) => {
   res.json({ ok: true, assigned_components: saved });
 });
 
+router.delete('/component-assignments', async (req, res) => {
+  const { course_id, batch } = req.body || {};
+  if (!COURSE_UUID.test(course_id || '') || typeof batch !== 'string' || !batch.trim()) {
+    throw new ApiError(400, 'A valid course and batch are required');
+  }
+  await withTx(async (c) => {
+    const sheetResult = await c.query(
+      'select id,status from result_sheets where course_id=$1 and batch=$2 for update',
+      [course_id, batch.trim()]
+    );
+    const sheet = sheetResult.rows[0];
+    if (sheet) {
+      const activity = await c.query(
+        `select exists(select 1 from sessional_marks where sheet_id=$1) as has_marks,
+                exists(select 1 from attendance_records where sheet_id=$1) as has_attendance,
+                exists(select 1 from course_component_assignments
+                        where course_id=$2 and batch=$3 and submitted_at is not null) as has_submitted_component`,
+        [sheet.id, course_id, batch.trim()]
+      );
+      if (sheet.status !== 'draft' || activity.rows[0].has_marks ||
+          activity.rows[0].has_attendance || activity.rows[0].has_submitted_component) {
+        throw new ApiError(409, 'এই Sessional course-এ marks/attendance শুরু হয়েছে; assignment delete করা যাবে না');
+      }
+    }
+    await c.query('delete from course_component_assignments where course_id=$1 and batch=$2',
+      [course_id, batch.trim()]);
+    if (sheet) await c.query('delete from result_sheets where id=$1', [sheet.id]);
+    await audit(c, req.user.id, 'sessional.component_assignments.delete',
+      'course_component_assignment', `${course_id}:${batch.trim()}`, null, null);
+  });
+  res.json({ ok: true });
+});
+
 router.get('/sheets', async (req, res) => {
   const allowed = ['draft', 'submitted', 'published', 'correction'];
   const status = req.query.status;
