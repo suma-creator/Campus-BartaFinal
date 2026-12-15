@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { pool, withTx } = require('../db');
 const { ApiError } = require('../errors');
 const { requireRole } = require('../auth');
+const { isUuid, parseCalendarQueryDate } = require('../validate');
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
 const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -23,9 +24,11 @@ function validate(body) {
   const startsAt = text(body.starts_at, 8);
   const endsAt = text(body.ends_at, 8);
   const teacherId = body.teacher_id || null;
-  const effectiveFrom = body.effective_from || '2026-11-30';
-  const effectiveUntil = body.effective_until || null;
+  const effectiveFrom = body.effective_from === undefined ? new Date().toISOString().slice(0, 10) : parseCalendarQueryDate(body.effective_from, 'effective_from');
+  const effectiveUntil = body.effective_until == null || body.effective_until === '' ? null : parseCalendarQueryDate(body.effective_until, 'effective_until');
   if (!batch || !courseCode || !Number.isInteger(day) || day < 0 || day > 4 ||
+      (teacherId !== null && !isUuid(teacherId)) ||
+      (effectiveUntil !== null && effectiveUntil < effectiveFrom) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt) ||
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt) || startsAt >= endsAt) {
     throw new ApiError(400, 'Batch, course, weekday and valid start/end times are required');
@@ -39,13 +42,14 @@ async function checkConflicts(client, item, departmentId, ignoreId) {
        from class_routine_entries
       where department_id=$1 and is_active=true
         and day_of_week=$2 and starts_at < $4::time and ends_at > $3::time
+        and effective_from <= COALESCE($11::date, 'infinity'::date)
         and (effective_until is null or effective_until >= $5::date)
         and ($6::uuid is null or id <> $6)
         and (batch=$10 or room is not null and room=$7 or
              teacher_id is not null and teacher_id=$8::uuid or
              teacher_id is null and $9::text is not null and upper(teacher_initials)=upper($9))`,
     [departmentId, item.day, item.startsAt, item.endsAt, item.effectiveFrom, ignoreId || null,
-      item.room, item.teacherId, item.teacherInitials, item.batch]
+      item.room, item.teacherId, item.teacherInitials, item.batch, item.effectiveUntil]
   );
   if (rows.length) {
     const conflict = rows[0];
@@ -148,3 +152,4 @@ router.delete('/:id', requireRole('admin'), async (req, res) => {
 });
 
 module.exports = router;
+module.exports.validateRoutineEntry = validate;
