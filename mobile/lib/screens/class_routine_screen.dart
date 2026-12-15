@@ -16,11 +16,11 @@ class _ClassRoutineScreenState extends State<ClassRoutineScreen> {
   static const _days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
   static const _daysBn = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার'];
   List<RoutineEntry> _entries = [];
+  List<RoutineEntry> _allEntries = [];
   List<String> _batches = [];
   String? _batch;
   int _day = 0;
   bool _loading = true;
-  bool _offline = false;
   String? _error;
 
   bool get _isAdmin => widget.user.role == 'admin';
@@ -35,7 +35,7 @@ class _ClassRoutineScreenState extends State<ClassRoutineScreen> {
   }
 
   Future<void> _load() async {
-    setState(() { _loading = true; _error = null; _offline = false; });
+    setState(() { _loading = true; _error = null; });
     try {
       final batches = _isStudent ? <String>[] : await RoutineService.getBatches();
       final entries = await RoutineService.getEntries(batch: _isStudent ? _batch : null);
@@ -152,7 +152,7 @@ class _ClassRoutineScreenState extends State<ClassRoutineScreen> {
                             items: _batches.map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
                             onChanged: (v) => setState(() {
                               _batch = v;
-                              _entries = _entries.where((e) => e.batch == v).toList();
+                              _entries = _allEntries.where((e) => e.batch == v).toList();
                             }),
                           ),
                         const SizedBox(height: 8),
