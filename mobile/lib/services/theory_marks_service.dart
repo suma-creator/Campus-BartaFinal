@@ -51,7 +51,7 @@ class TheorySheetDetail {
     }
     return TheorySheetDetail(id: sheet['id'].toString(), batch: sheet['batch'].toString(),
       role: role, finalPart: part,
-      locked: sheet['locked'] == true, ctLocked: sheet['ct_locked'] == true,
+      locked: sheet['locked'] == true,
       code: course['code'].toString(), title: course['title'].toString(),
       credit: (course['credit'] as num?)?.toDouble() ?? 0,
       students: (json['students'] as List).map((x) => Map<String, dynamic>.from(x as Map)).toList(),
