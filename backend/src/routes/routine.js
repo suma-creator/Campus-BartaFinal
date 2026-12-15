@@ -1,0 +1,138 @@
+const router = require('express').Router();
+const { pool, withTx } = require('../db');
+const { ApiError } = require('../errors');
+const { requireRole } = require('../auth');
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+const text = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+
+async function departmentFor(user, requested) {
+  if (user.department_id) return user.department_id;
+  if (requested) return requested;
+  const { rows } = await pool.query("select id from departments where upper(code)='ICT' limit 1");
+  if (!rows[0]) throw new ApiError(400, 'ICT department is not configured');
+  return rows[0].id;
+}
+
+function validate(body) {
+  const batch = text(body.batch, 30);
+  const courseCode = text(body.course_code, 40).toUpperCase();
+  const teacherInitials = text(body.teacher_initials, 30) || null;
+  const room = text(body.room, 30) || null;
+  const day = Number(body.day_of_week);
+  const startsAt = text(body.starts_at, 8);
+  const endsAt = text(body.ends_at, 8);
+  const teacherId = body.teacher_id || null;
+  const effectiveFrom = body.effective_from || '2026-11-30';
+  const effectiveUntil = body.effective_until || null;
+  if (!batch || !courseCode || !Number.isInteger(day) || day < 0 || day > 4 ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(startsAt) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(endsAt) || startsAt >= endsAt) {
+    throw new ApiError(400, 'Batch, course, weekday and valid start/end times are required');
+  }
+  return { batch, courseCode, teacherInitials, room, day, startsAt, endsAt, teacherId, effectiveFrom, effectiveUntil };
+}
+
+async function checkConflicts(client, item, departmentId, ignoreId) {
+  const { rows } = await client.query(
+    `select id, batch, course_code, teacher_initials, room
+       from class_routine_entries
+      where department_id=$1 and is_active=true
+        and day_of_week=$2 and starts_at < $4::time and ends_at > $3::time
+        and (effective_until is null or effective_until >= $5::date)
+        and ($6::uuid is null or id <> $6)
+        and (room is not null and room=$7 or
+             teacher_id is not null and teacher_id=$8::uuid or
+             teacher_id is null and $9::text is not null and upper(teacher_initials)=upper($9))`,
+    [departmentId, item.day, item.startsAt, item.endsAt, item.effectiveFrom, ignoreId || null,
+      item.room, item.teacherId, item.teacherInitials]
+  );
+  if (rows.length) {
+    const conflict = rows[0];
+    throw new ApiError(409, `Schedule conflict with ${conflict.course_code} (${conflict.batch}); check teacher or room overlap`);
+  }
+}
+
+router.get('/', async (req, res) => {
+  const departmentId = await departmentFor(req.user);
+  const values = [departmentId];
+  let where = 'department_id=$1 and is_active=true and effective_from <= current_date and (effective_until is null or effective_until >= current_date)';
+  if (req.user.role === 'student') {
+    if (!req.user.batch) throw new ApiError(400, 'Student batch is not set in profile');
+    values.push(req.user.batch);
+    where += ' and batch=$2';
+  } else if (req.user.role === 'teacher') {
+    values.push(req.user.id);
+    where += ' and teacher_id=$2';
+  } else if (req.query.batch) {
+    values.push(text(req.query.batch, 30));
+    where += ' and batch=$2';
+  }
+  if (req.query.day !== undefined) {
+    const day = Number(req.query.day);
+    if (!Number.isInteger(day) || day < 0 || day > 4) throw new ApiError(400, 'Invalid weekday');
+    values.push(day);
+    where += ` and day_of_week=$${values.length}`;
+  }
+  const { rows } = await pool.query(
+    `select id,batch,day_of_week,starts_at::text,ends_at::text,course_code,
+            teacher_initials,teacher_id,room,effective_from,effective_until
+       from class_routine_entries where ${where}
+      order by day_of_week,starts_at,batch`, values);
+  res.json({ entries: rows, days: DAY_NAMES });
+});
+
+router.get('/batches', async (req, res) => {
+  const departmentId = await departmentFor(req.user);
+  const { rows } = await pool.query(
+    `select batch from (
+       select distinct batch from users where department_id=$1 and role='student'
+         and status='active' and deleted_at is null and batch is not null
+       union
+       select distinct batch from class_routine_entries where department_id=$1 and is_active=true
+     ) b order by batch`, [departmentId]);
+  res.json({ batches: rows.map(r => r.batch) });
+});
+
+router.post('/', requireRole('admin'), async (req, res) => {
+  const item = validate(req.body || {});
+  const departmentId = await departmentFor(req.user, req.body.department_id);
+  const result = await withTx(async client => {
+    await checkConflicts(client, item, departmentId);
+    const { rows } = await client.query(
+      `insert into class_routine_entries
+       (department_id,batch,day_of_week,starts_at,ends_at,course_code,teacher_initials,teacher_id,room,effective_from,effective_until,created_by,updated_by)
+       values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12) returning *`,
+      [departmentId,item.batch,item.day,item.startsAt,item.endsAt,item.courseCode,item.teacherInitials,item.teacherId,item.room,item.effectiveFrom,item.effectiveUntil,req.user.id]);
+    return rows[0];
+  });
+  res.status(201).json({ entry: result });
+});
+
+router.put('/:id', requireRole('admin'), async (req, res) => {
+  const item = validate(req.body || {});
+  const departmentId = await departmentFor(req.user, req.body.department_id);
+  const result = await withTx(async client => {
+    const existing = await client.query('select id from class_routine_entries where id=$1 and department_id=$2 for update',[req.params.id,departmentId]);
+    if (!existing.rows.length) throw new ApiError(404, 'Routine entry not found');
+    await checkConflicts(client,item,departmentId,req.params.id);
+    const { rows } = await client.query(
+      `update class_routine_entries set batch=$1,day_of_week=$2,starts_at=$3,ends_at=$4,course_code=$5,
+       teacher_initials=$6,teacher_id=$7,room=$8,effective_from=$9,effective_until=$10,
+       updated_by=$11,updated_at=now() where id=$12 and department_id=$13 returning *`,
+      [item.batch,item.day,item.startsAt,item.endsAt,item.courseCode,item.teacherInitials,item.teacherId,item.room,item.effectiveFrom,item.effectiveUntil,req.user.id,req.params.id,departmentId]);
+    return rows[0];
+  });
+  res.json({ entry: result });
+});
+
+router.delete('/:id', requireRole('admin'), async (req, res) => {
+  const departmentId = await departmentFor(req.user);
+  const { rowCount } = await pool.query(
+    'update class_routine_entries set is_active=false,updated_by=$1,updated_at=now() where id=$2 and department_id=$3 and is_active=true',
+    [req.user.id,req.params.id,departmentId]);
+  if (!rowCount) throw new ApiError(404, 'Routine entry not found');
+  res.json({ ok: true });
+});
+
+module.exports = router;
