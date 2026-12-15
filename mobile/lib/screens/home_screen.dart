@@ -16,7 +16,7 @@ import 'admin_sessional_assignments_screen.dart';
 import 'attendance_screen.dart';
 import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
-import 'settings_screen.dart';
+import 'settings_screen.dart';\nimport 'notice_board_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -224,7 +224,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     _Feature('Moderation', Icons.shield_outlined),
   ];
 
-  void _showModuleMessage(String module) {
+  void _openNotices() {\n    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: true)));\n  }\n\n  void _showModuleMessage(String module) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_tr(context, '$module module will be connected to the backend next.'))),
     );
@@ -378,7 +378,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       title: Text(_tr(context, 'Notices')),
                       onTap: () {
                         Navigator.pop(context);
-                        _showModuleMessage('Notices');
+                        _openNotices();
                       },
                     ),
                   ],
@@ -647,7 +647,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
     );
   }
 
-  void _openResults() {
+  void _openNotices() {\n    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));\n  }\n\n  void _openResults() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const ResultsScreen()),
     );
@@ -752,7 +752,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
         break;
       case 3:
         setState(() => _selectedTab = 0);
-        _showComingSoon('Notices');
+        _openNotices();
         break;
       case 4:
         setState(() => _selectedTab = 0);
@@ -1034,7 +1034,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 _StudentActionTile(
                   icon: Icons.volume_up_outlined,
                   label: _tr(context, 'Notices'),
-                  onTap: () => _showComingSoon('Notices'),
+                  onTap: _openNotices,
                 ),
                 _StudentActionTile(
                   icon: Icons.menu_book_outlined,
@@ -1185,6 +1185,10 @@ class _TeacherDashboard extends StatefulWidget {
 
 class _TeacherDashboardState extends State<_TeacherDashboard> {
   int _selectedTab = 0;
+
+  void _openNotices() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
+  }
 
   void _message(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1527,7 +1531,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 _StudentActionTile(
                   icon: Icons.campaign_outlined,
                   label: _tr(context, 'Notices'),
-                  onTap: () => _message('Notices'),
+                  onTap: _openNotices,
                 ),
                 _StudentActionTile(
                   icon: Icons.calendar_month_outlined,

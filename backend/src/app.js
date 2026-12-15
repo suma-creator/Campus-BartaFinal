@@ -18,6 +18,9 @@ app.get('/health', (req, res) => {
 // Authentication
 app.use('/api/auth', require('./routes/auth'));
 
+// Authenticated notice feed; write permissions are enforced inside the route.
+app.use('/api/notices', requireAuth, require('./routes/notices'));
+
 // Teacher routes
 app.use(
   '/api/sheets',
