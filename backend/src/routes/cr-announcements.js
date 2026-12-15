@@ -46,7 +46,7 @@ router.post('/', requireRole('student'), async (req, res) => {
   res.status(201).json({ announcement: rows[0] });
 });
 
-router.patch('/:id/review', requireRole('admin'), async (req, res) => {
+router.put('/:id/review', requireRole('admin'), async (req, res) => {
   const status = req.body?.status;
   if (!['published','rejected'].includes(status)) throw new ApiError(400, 'Status must be published or rejected');
   const { rows } = await pool.query(
