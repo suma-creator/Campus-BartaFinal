@@ -19,15 +19,15 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen>{
  Future<void> _compose() async{
   final title=TextEditingController(),body=TextEditingController();final key=GlobalKey<FormState>();
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr('Submit CR announcement')),content:SizedBox(width:440,child:Form(key:key,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-   TextFormField(controller:title,maxLength:160,decoration:const InputDecoration(labelText:'Title'),validator:(v)=>v==null||v.trim().length<3?'Enter at least 3 characters':null),
-   TextFormField(controller:body,minLines:5,maxLines:9,maxLength:6000,decoration:const InputDecoration(labelText:'Announcement details'),validator:(v)=>v==null||v.trim().isEmpty?'Details are required':null),
+   TextFormField(controller:title,maxLength:160,decoration:InputDecoration(labelText:tr('Title')),validator:(v)=>v==null||v.trim().length<3?'Enter at least 3 characters':null),
+   TextFormField(controller:body,minLines:5,maxLines:9,maxLength:6000,decoration:InputDecoration(labelText:tr('Announcement details')),validator:(v)=>v==null||v.trim().isEmpty?'Details are required':null),
    const SizedBox(height:8),Text(tr('Your announcement will be reviewed by an administrator before it becomes public.'))
   ])))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Cancel'))),FilledButton(onPressed:(){if(key.currentState!.validate())Navigator.pop(ctx,true);},child:Text(tr('Submit for review')))]));
   if(ok==true){try{await CrAnnouncementsService.submit(title:title.text.trim(),body:body.text.trim());if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(tr('Sent for admin review.'))));await _load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
   title.dispose();body.dispose();
  }
  Future<void> _appoint() async{
-  final id=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr('Appoint CR representative')),content:TextField(controller:id,decoration:const InputDecoration(labelText:tr('Student ID / Login ID'))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Cancel'))),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Appoint')))]));
+  final id=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(tr('Appoint CR representative')),content:TextField(controller:id,decoration:InputDecoration(labelText:tr('Student ID / Login ID'))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(tr('Cancel'))),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(tr('Appoint')))]));
   if(ok==true){try{await CrAnnouncementsService.appoint(id.text.trim());await _load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}id.dispose();
  }
  Future<void> _review(CrAnnouncement item,String status) async{try{await CrAnnouncementsService.review(item.id,status);await _load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
@@ -36,15 +36,15 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen>{
  @override Widget build(BuildContext context)=>Scaffold(
   appBar:AppBar(title:Text(tr('CR Announcements')),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh))]),
   floatingActionButton:canPost&&!admin?FloatingActionButton.extended(onPressed:_compose,icon:const Icon(Icons.add),label:Text(tr('New announcement'))):null,
-  body:loading&&items.isEmpty?const Center(child:CircularProgressIndicator()):error!=null&&items.isEmpty?Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(error!,textAlign:TextAlign.center),const SizedBox(height:12),FilledButton(onPressed:_load,child:const Text('Retry'))]))):RefreshIndicator(onRefresh:_load,child:ListView(padding:const EdgeInsets.all(16),children:[
+  body:loading&&items.isEmpty?const Center(child:CircularProgressIndicator()):error!=null&&items.isEmpty?Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(error!,textAlign:TextAlign.center),const SizedBox(height:12),FilledButton(onPressed:_load,child:Text(tr('Retry')))]))):RefreshIndicator(onRefresh:_load,child:ListView(padding:const EdgeInsets.all(16),children:[
    if(admin)Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    Row(children:[const Expanded(child:Text(tr('CR Representatives'),style:TextStyle(fontWeight:FontWeight.bold,fontSize:16))),FilledButton.icon(onPressed:_appoint,icon:const Icon(Icons.person_add_alt_1),label:const Text('Appoint'))]),
+    Row(children:[Expanded(child:Text(tr('CR Representatives'),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),FilledButton.icon(onPressed:_appoint,icon:const Icon(Icons.person_add_alt_1),label:Text(tr('Appoint'))])]),
     if(reps.isEmpty)Text(tr('No CR representatives appointed yet.')),
     for(final rep in reps)ListTile(contentPadding:EdgeInsets.zero,title:Text(rep.name),subtitle:Text('${rep.loginId} • ${rep.batch} • ${rep.departmentName}'),trailing:IconButton(tooltip:tr('Remove appointment'),onPressed:()=>_removeRep(rep),icon:const Icon(Icons.person_remove_alt_1)))
    ]))),
-   if(!admin&&!canPost)const Card(child:Padding(padding:EdgeInsets.all(16),child:Text('CR announcements are submitted by appointed class representatives. You can read published announcements here.'))),
-   if(admin&&items.any((e)=>e.status=='pending'))const Padding(padding:EdgeInsets.only(top:8,bottom:8),child:Text('Pending review',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
-   if(items.isEmpty)const Padding(padding:EdgeInsets.all(30),child:Center(child:Text('No CR announcements yet.'))),
+   if(!admin&&!canPost)Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(tr('CR announcements are submitted by appointed class representatives. You can read published announcements here.')))),
+   if(admin&&items.any((e)=>e.status=='pending'))Padding(padding:const EdgeInsets.only(top:8,bottom:8),child:Text(tr('Pending review'),style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
+   if(items.isEmpty)Padding(padding:const EdgeInsets.all(30),child:Center(child:Text(tr('No CR announcements yet.')))),
    for(final item in items)Card(margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Row(children:[Expanded(child:Text(item.title,style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold))),Chip(label:Text(item.status.toUpperCase()))]),
     Text('${item.authorName} • ${item.batch??''} • ${_date(item.createdAt)}',style:Theme.of(context).textTheme.bodySmall),
