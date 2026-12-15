@@ -30,7 +30,10 @@ class _ClassRoutineScreenState extends State<ClassRoutineScreen> {
   @override
   void initState() {
     super.initState();
-    _batch = widget.user.batch;
+    final semester = widget.user.currentSemester;
+    _batch = widget.user.role == 'student' && semester != null && semester >= 1 && semester <= 8
+        ? '${(semester + 1) ~/ 2}Y${semester.isEven ? 2 : 1}S'
+        : null;
     _load();
   }
 
