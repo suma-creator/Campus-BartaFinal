@@ -79,8 +79,13 @@ class AttendanceService {
       throw ApiException('Unexpected assigned-course response from server.');
     }
     final theory = (data['sheets'] as List)
-        .map((item) => TeacherAttendanceAssignment.fromJson(Map<String, dynamic>.from(item as Map)))
-        .where((item) => item.role == 'course_teacher')
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .where((item) => item['role'] == 'course_teacher')
+        // Theory attendance is a separate responsibility from marks submission.
+        .map((item) => TeacherAttendanceAssignment.fromJson({
+          ...item,
+          'teacher_status': 'draft',
+        }))
         .toList();
     final sessionalData = await ApiClient.get('/sheets/sessional/mine');
     if (sessionalData is! Map || sessionalData['assignments'] is! List) {
