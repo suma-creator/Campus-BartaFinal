@@ -21,5 +21,5 @@ class AcademicCalendarService {
     if(create){await ApiClient.post('/calendar',body:e.toJson());}
     else {await ApiClient.put('/calendar/${e.id}',body:e.toJson());}
   }
-  static Future<void> delete(String id) async=>ApiClient.delete('/calendar/$id');
+  static Future<void> delete(String id) async { await ApiClient.delete('/calendar/$id'); }
 }
