@@ -88,7 +88,7 @@ router.get('/batches', async (req, res) => {
   const departmentId = await departmentFor(req.user);
   const { rows } = await pool.query(
     `select batch from (
-       values ('4Y1S'),('3Y2S'),('3Y1S'),('2Y1S'),('1Y2S')
+       values ('4Y2S'),('4Y1S'),('3Y2S'),('3Y1S'),('2Y2S'),('2Y1S'),('1Y2S'),('1Y1S')
        union
        select distinct batch from class_routine_entries where department_id=$1 and is_active=true
      ) b(batch) order by batch`, [departmentId]);
