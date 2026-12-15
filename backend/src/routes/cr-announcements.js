@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { pool } = require('../db');
 const { ApiError } = require('../errors');
 const { requireRole } = require('../auth');
+const { parseCrAnnouncement, isUuid } = require('../validate');
 
 const clean = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 
@@ -34,9 +35,7 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', requireRole('student'), async (req, res) => {
-  const title = clean(req.body?.title, 160);
-  const body = clean(req.body?.body, 6000);
-  if (title.length < 3 || !body) throw new ApiError(400, 'A title and announcement details are required');
+  const { title, body } = parseCrAnnouncement(req.body || {});
   const rep = await pool.query('select 1 from cr_representatives where user_id=$1 and is_active=true', [req.user.id]);
   if (!rep.rowCount) throw new ApiError(403, 'Only an appointed CR representative can submit announcements');
   const { rows } = await pool.query(
@@ -47,6 +46,7 @@ router.post('/', requireRole('student'), async (req, res) => {
 });
 
 router.put('/:id/review', requireRole('admin'), async (req, res) => {
+  if (!isUuid(req.params.id)) throw new ApiError(400, 'Invalid announcement ID');
   const status = req.body?.status;
   if (!['published','rejected'].includes(status)) throw new ApiError(400, 'Status must be published or rejected');
   const { rows } = await pool.query(
@@ -59,6 +59,7 @@ router.put('/:id/review', requireRole('admin'), async (req, res) => {
 });
 
 router.delete('/:id', async (req, res) => {
+  if (!isUuid(req.params.id)) throw new ApiError(400, 'Invalid announcement ID');
   const admin = req.user.role === 'admin';
   const { rows } = await pool.query(
     `delete from cr_announcements
@@ -100,6 +101,7 @@ router.post('/representatives', requireRole('admin'), async (req, res) => {
 });
 
 router.delete('/representatives/:userId', requireRole('admin'), async (req, res) => {
+  if (!isUuid(req.params.userId)) throw new ApiError(400, 'Invalid student ID');
   const result = await pool.query('update cr_representatives set is_active=false where user_id=$1', [req.params.userId]);
   if (!result.rowCount) throw new ApiError(404, 'CR representative not found');
   res.json({ ok: true });
