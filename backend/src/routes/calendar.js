@@ -11,12 +11,12 @@ router.get('/', async (req, res) => {
   let where = 'is_active=true';
   if (!admin) where += ' and is_published=true';
   if (req.query.from) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from))) throw new ApiError(400, 'Invalid from date');
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(req.query.from))) throw new ApiError(400, 'Invalid from date');
     values.push(req.query.from);
     where += ' and ends_on >= $' + values.length + '::date';
   }
   if (req.query.to) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to))) throw new ApiError(400, 'Invalid to date');
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(req.query.to))) throw new ApiError(400, 'Invalid to date');
     values.push(req.query.to);
     where += ' and starts_on <= $' + values.length + '::date';
   }
@@ -37,7 +37,7 @@ router.post('/', requireRole('admin'), async (req, res) => {
 });
 
 router.put('/:id', requireRole('admin'), async (req, res) => {
-  const e = eventInput(req.body);
+  const e = parseCalendarEvent(req.body);
   const { rows } = await pool.query(
     'update academic_calendar_events set title=$1,description=$2,event_type=$3,starts_on=$4,ends_on=$5,all_day=$6,location=$7,is_published=$8,updated_by=$9,updated_at=now() ' +
     'where id=$10 and is_active=true returning id,title,description,event_type,starts_on::text,ends_on::text,all_day,location,is_published',
