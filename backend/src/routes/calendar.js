@@ -11,13 +11,13 @@ router.get('/', async (req, res) => {
   let where = 'is_active=true';
   if (!admin) where += ' and is_published=true';
   if (req.query.from) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from))) throw new ApiError(400, 'Invalid from date');
-    values.push(req.query.from);
+    const from = parseCalendarQueryDate(String(req.query.from), 'from');
+    values.push(from);
     where += ' and ends_on >= $' + values.length + '::date';
   }
   if (req.query.to) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to))) throw new ApiError(400, 'Invalid to date');
-    values.push(req.query.to);
+    const to = parseCalendarQueryDate(String(req.query.to), 'to');
+    values.push(to);
     where += ' and starts_on <= $' + values.length + '::date';
   }
   const { rows } = await pool.query(
