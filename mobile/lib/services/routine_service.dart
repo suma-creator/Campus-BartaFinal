@@ -31,13 +31,18 @@ class RoutineEntry {
     id: (json['id'] ?? '').toString(),
     batch: (json['batch'] ?? '').toString(),
     dayOfWeek: int.tryParse((json['day_of_week'] ?? 0).toString()) ?? 0,
-    startsAt: (json['starts_at'] ?? '').toString().substring(0, 5),
-    endsAt: (json['ends_at'] ?? '').toString().substring(0, 5),
+    startsAt: _normaliseTime(json['starts_at']),
+    endsAt: _normaliseTime(json['ends_at']),
     courseCode: (json['course_code'] ?? '').toString(),
     teacherInitials: json['teacher_initials']?.toString(),
     teacherId: json['teacher_id']?.toString(),
     room: json['room']?.toString(),
   );
+
+  static String _normaliseTime(dynamic value) {
+    final raw = (value ?? '').toString();
+    return raw.length >= 5 ? raw.substring(0, 5) : raw;
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id, 'batch': batch, 'day_of_week': dayOfWeek,
@@ -53,9 +58,12 @@ class RoutineEntry {
 }
 
 class RoutineService {
-  static const _cacheKey = 'campus_barta_routine_cache_v1';
+  static const _cacheKey = 'campus_barta_routine_cache_v2';
+
+  static String _cacheKeyFor(String? batch) => '$_cacheKey:${batch ?? 'all'}';
 
   static Future<List<RoutineEntry>> getEntries({String? batch}) async {
+    final cacheKey = _cacheKeyFor(batch);
     final query = batch == null ? '' : '?batch=${Uri.encodeQueryComponent(batch)}';
     try {
       final response = await ApiClient.get('/routine$query');
@@ -63,11 +71,11 @@ class RoutineService {
           .map((e) => RoutineEntry.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList();
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cacheKey, jsonEncode(entries.map((e) => e.toJson()).toList()));
+      await prefs.setString(cacheKey, jsonEncode(entries.map((e) => e.toJson()).toList()));
       return entries;
     } catch (_) {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_cacheKey);
+      final raw = prefs.getString(cacheKey);
       if (raw == null) rethrow;
       final cached = (jsonDecode(raw) as List)
           .map((e) => RoutineEntry.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -81,7 +89,7 @@ class RoutineService {
       final response = await ApiClient.get('/routine/batches');
       return (response['batches'] as List? ?? []).map((e) => e.toString()).toList();
     } catch (_) {
-      return const ['1Y2S', '2Y1S', '3Y1S', '3Y2S', '4Y1S'];
+      return const ['4Y1S', '3Y2S', '3Y1S', '2Y1S', '1Y2S', '1Y1S'];
     }
   }
 
