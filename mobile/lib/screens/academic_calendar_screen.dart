@@ -15,7 +15,7 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
   bool loading=true; String? error; List<CalendarEvent> events=[];
   @override void initState(){super.initState();load();}
   Future<void> load() async{
-    setState(()=>{loading=true,error=null});
+    setState(() { loading = true; error = null; });
     try{final e=await AcademicCalendarService.load();if(mounted)setState(()=>events=e);}
     catch(e){if(mounted)setState(()=>error=e.toString());}
     finally{if(mounted)setState(()=>loading=false);}
@@ -34,12 +34,12 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh){
       Future<void> pick(bool isStart) async{
         final d=await showDatePicker(context:ctx,initialDate:isStart?start:end,firstDate:DateTime(2020),lastDate:DateTime(2040));
-        if(d!=null)refresh(()=>{if(isStart){start=d;if(end.isBefore(start))end=start;}else{end=d.isBefore(start)?start:d;}});
+        if(d!=null)refresh(() { if(isStart){start=d;if(end.isBefore(start))end=start;}else{end=d.isBefore(start)?start:d;} });
       }
       return AlertDialog(title:Text(tr(old==null?'Add calendar event':'Edit calendar event')),
         content:SizedBox(width:440,child:SingleChildScrollView(child:Form(key:key,child:Column(mainAxisSize:MainAxisSize.min,children:[
           TextFormField(controller:title,maxLength:160,decoration:InputDecoration(labelText:tr('Event title')),validator:(v)=>v==null||v.trim().length<2?tr('Enter an event title'):null),
-          DropdownButtonFormField<String>(value:type,decoration:InputDecoration(labelText:tr('Event type')),items:['academic','exam','admission','registration','holiday','other'].map((v)=>DropdownMenuItem(value:v,child:Text(tr(v[0].toUpperCase()+v.substring(1)))).toList(),onChanged:(v)=>refresh(()=>type=v??'academic')),
+          DropdownButtonFormField<String>(value:type,decoration:InputDecoration(labelText:tr('Event type')),items:['academic','exam','admission','registration','holiday','other'].map((v)=>DropdownMenuItem(value:v,child:Text(tr(v[0].toUpperCase()+v.substring(1))))).toList(),onChanged:(v)=>refresh(()=>type=v??'academic')),
           ListTile(contentPadding:EdgeInsets.zero,title:Text(tr('Starts')+': ${date(start.toIso8601String().substring(0,10))}'),trailing:const Icon(Icons.calendar_today),onTap:()=>pick(true)),
           ListTile(contentPadding:EdgeInsets.zero,title:Text(tr('Ends')+': ${date(end.toIso8601String().substring(0,10))}'),trailing:const Icon(Icons.event),onTap:()=>pick(false)),
           TextFormField(controller:place,decoration:InputDecoration(labelText:tr('Location (optional)'))),
