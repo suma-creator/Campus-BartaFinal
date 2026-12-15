@@ -114,7 +114,7 @@ router.get('/final-parts/mine', async (req, res) => {
        from course_final_part_assignments a
        join result_sheets s on s.course_id=a.course_id and s.batch=a.batch
        join courses c on c.id=s.course_id
-       left join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+       join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
       where a.teacher_id=$1 and c.course_type='theory'
       order by c.code, s.batch, a.part`,
     [req.user.id]
