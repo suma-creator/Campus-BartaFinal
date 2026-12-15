@@ -22,10 +22,15 @@ function columnsFor(courseType, assignment) {
     return [assignment.component_key];
   }
   if (courseType !== 'theory') throw new ApiError(400, 'Unsupported course type');
+  // A Course Teacher without a final-part duty still enters CT-1..CT-4.
+  if (assignment.ct_only || !assignment.final_part) {
+    if (assignment.role !== 'course_teacher') throw new ApiError(403, 'Only the Course Teacher can upload CT marks');
+    return ['ct1', 'ct2', 'ct3', 'ct4'];
+  }
   const finalField = `part_${String(assignment.final_part).toLowerCase()}`;
-  // Course Teacher enters all CT marks plus the final part assigned by Admin.
-  // Examiner enters only the opposite final part assigned to the examiner.
-  return assignment.role === 'course_teacher'
+  if (!['part_a', 'part_b'].includes(finalField)) throw new ApiError(400, 'Invalid final-part assignment');
+  // Once CT marks are submitted, the Course Teacher can upload only their remaining final part.
+  return assignment.role === 'course_teacher' && !assignment.ct_locked
     ? ['ct1', 'ct2', 'ct3', 'ct4', finalField]
     : [finalField];
 }
