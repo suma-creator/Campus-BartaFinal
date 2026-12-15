@@ -18,6 +18,9 @@ app.get('/health', (req, res) => {
 // Authentication
 app.use('/api/auth', require('./routes/auth'));
 
+// Authenticated class routine feed; only admins can modify entries.
+app.use('/api/routine', requireAuth, require('./routes/routine'));
+
 // Authenticated notice feed; write permissions are enforced inside the route.
 app.use('/api/notices', requireAuth, require('./routes/notices'));
 
