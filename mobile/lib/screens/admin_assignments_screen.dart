@@ -98,12 +98,16 @@ class _AdminAssignmentsScreenState extends State<AdminAssignmentsScreen> {
     String? courseId = existing?['course_id']?.toString();
     courseId ??= _courses.first['id'].toString();
     String? courseTeacherId = existing?['course_teacher_id']?.toString();
-    courseTeacherId ??= _teachers.first['id'].toString();
+    if (courseTeacherId == null || !_teachers.any((t) => t['id'].toString() == courseTeacherId)) {
+      courseTeacherId = _teachers.first['id'].toString();
+    }
     String? examinerId = existing?['examiner_id']?.toString();
     final selectedExistingCourse = _courses.firstWhere((c) => c['id'].toString() == courseId, orElse: () => <String, dynamic>{});
     final initiallySessional = selectedExistingCourse['course_type'] == 'sessional';
-    if (!initiallySessional && examinerId == null && _teachers.length > 1) {
-      examinerId = _teachers.firstWhere((t) => t['id'].toString() != courseTeacherId)['id'].toString();
+    if (!initiallySessional &&
+        (examinerId == null || examinerId == courseTeacherId || !_teachers.any((t) => t['id'].toString() == examinerId))) {
+      final alternatives = _teachers.where((t) => t['id'].toString() != courseTeacherId).toList();
+      examinerId = alternatives.isEmpty ? null : alternatives.first['id'].toString();
     }
     String partAAssignee = existing?['part_a_assignee']?.toString() ?? 'course_teacher';
     String partBAssignee = existing?['part_b_assignee']?.toString() ?? 'examiner';
