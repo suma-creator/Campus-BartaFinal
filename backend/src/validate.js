@@ -85,4 +85,28 @@ function parseAttendance(body) {
   return { classDate: d, classNo, records };
 }
 
-module.exports = { isUuid, parseMark, parseEntries, parseAttendance, parseAttendanceSession };
+
+function parseCalendarEvent(body = {}) {
+  const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+  const title = clean(body.title, 160);
+  const description = clean(body.description, 3000) || null;
+  const eventType = clean(body.event_type, 30) || 'academic';
+  const startsOn = clean(body.starts_on, 10);
+  const endsOn = clean(body.ends_on, 10);
+  const location = clean(body.location, 180) || null;
+  const validDate = (value) => {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00Z');
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  if (title.length < 2 || !['academic','exam','admission','registration','holiday','other'].includes(eventType) ||
+      !validDate(startsOn) || !validDate(endsOn) || endsOn < startsOn ||
+      (body.all_day !== undefined && typeof body.all_day !== 'boolean') ||
+      (body.is_published !== undefined && typeof body.is_published !== 'boolean')) {
+    throw new ApiError(400, 'Enter a title, valid dates, event type and valid options');
+  }
+  return { title, description, eventType, startsOn, endsOn,
+    allDay: body.all_day !== false, location, isPublished: body.is_published !== false };
+}
+
+module.exports = { isUuid, parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent };
