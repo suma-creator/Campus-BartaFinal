@@ -86,6 +86,17 @@ function parseAttendance(body) {
 }
 
 
+function parseCalendarQueryDate(value, field) {
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+    throw new ApiError(400, `Invalid ${field} date`);
+  }
+  const parsed = new Date(value + 'T00:00:00Z');
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new ApiError(400, `Invalid ${field} date`);
+  }
+  return value;
+}
+
 function parseCalendarEvent(body = {}) {
   const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
   const title = clean(body.title, 160);
@@ -119,4 +130,4 @@ function parseCrAnnouncement(body = {}) {
   return { title, body: text };
 }
 
-module.exports = { isUuid, parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent, parseCrAnnouncement };
+module.exports = { isUuid, parseMark, parseEntries, parseAttendance, parseAttendanceSession, parseCalendarEvent, parseCalendarQueryDate, parseCrAnnouncement };
