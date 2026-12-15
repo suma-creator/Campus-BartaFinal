@@ -75,7 +75,8 @@ router.get('/', async (req, res) => {
            and ca.batch=class_routine_entries.batch
            and ca.teacher_id=$2
          where upper(c.code)=upper(class_routine_entries.course_code)
-      )`;
+      )
+    )`;
   } else if (req.query.batch) {
     values.push(text(req.query.batch, 30));
     where += ' and batch=$2';
