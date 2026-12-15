@@ -118,7 +118,7 @@ router.get('/final-parts/mine', async (req, res) => {
       where a.teacher_id=$1 and c.course_type='theory'
       union all
      select s.id, s.batch, s.status, s.teacher_status,
-            s.part_a_status, s.part_b_status, 'CT'::char(1) as part,
+            s.part_a_status, s.part_b_status, 'CT'::text as part,
             c.code, c.title, c.credit, ca.role
        from course_assignments ca
        join result_sheets s on s.course_id=ca.course_id and s.batch=ca.batch
