@@ -213,7 +213,12 @@ class _TeacherTheoryScreenState extends State<TeacherTheoryScreen> {
                                 ]),
                               ]),
                             )),
-                            if (detail.locked)
+                            if (detail.students.isEmpty)
+                              const Card(child: Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Text('এই course-এর roster-এ কোনো student পাওয়া যায়নি। Admin-কে আগে এই course ও batch-এর student enrollment করতে হবে। Marks upload বা submit করা যাবে না.'),
+                              ))
+                            else if (detail.locked)
                               const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('Your marks have been submitted and are locked.')))
                             else ...[
                               FilledButton.icon(
