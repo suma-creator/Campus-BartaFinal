@@ -136,8 +136,6 @@ class _ClassRoutineScreenState extends State<ClassRoutineScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
                 children: [
-                  if (_offline)
-                    const SizedBox.shrink(),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
