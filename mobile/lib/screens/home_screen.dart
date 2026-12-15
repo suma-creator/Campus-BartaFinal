@@ -16,7 +16,8 @@ import 'admin_sessional_assignments_screen.dart';
 import 'attendance_screen.dart';
 import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
-import 'settings_screen.dart';\nimport 'notice_board_screen.dart';
+import 'settings_screen.dart';
+import 'notice_board_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -224,7 +225,11 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     _Feature('Moderation', Icons.shield_outlined),
   ];
 
-  void _openNotices() {\n    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: true)));\n  }\n\n  void _showModuleMessage(String module) {
+  void _openNotices() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: true)));
+  }
+
+  void _showModuleMessage(String module) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_tr(context, '$module module will be connected to the backend next.'))),
     );
@@ -647,7 +652,11 @@ class _StudentDashboardState extends State<_StudentDashboard> {
     );
   }
 
-  void _openNotices() {\n    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));\n  }\n\n  void _openResults() {
+  void _openNotices() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
+  }
+
+  void _openResults() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const ResultsScreen()),
     );
