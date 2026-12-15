@@ -59,3 +59,12 @@ test('CR announcement validation requires a title and body and enforces limits',
   assert.throws(() => parseCrAnnouncement({ title: 'Valid title', body: '   ' }), (e) => e.status === 400);
   assert.equal(parseCrAnnouncement({ title: '  A title  ', body: '  Body  ' }).body, 'Body');
 });
+
+
+test('academic calendar date filters reject impossible dates', () => {
+  const { parseCalendarQueryDate } = require('../src/validate');
+  assert.equal(parseCalendarQueryDate('2027-02-28', 'from'), '2027-02-28');
+  assert.throws(() => parseCalendarQueryDate('2027-02-30', 'from'), (e) => e.status === 400);
+  assert.throws(() => parseCalendarQueryDate('2027-13-01', 'to'), (e) => e.status === 400);
+  assert.throws(() => parseCalendarQueryDate('not-a-date', 'from'), (e) => e.status === 400);
+});
