@@ -17,16 +17,16 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
   @override void initState(){super.initState();load();}
   Future<void> load() async{
     setState(() { loading = true; error = null; });
-    try{final e=await AcademicCalendarService.load();if(mounted)setState(()=>events=e);}
+    try{final e=await AcademicCalendarService.load(month:selectedMonth);if(mounted)setState(()=>events=e);}
     catch(e){if(mounted)setState(()=>error=e.toString());}
     finally{if(mounted)setState(()=>loading=false);}
   }
   String date(String value){final d=DateTime.parse(value);const m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return '${d.day} ${m[d.month-1]} ${d.year}';}
   String monthLabel(DateTime value){const m=['January','February','March','April','May','June','July','August','September','October','November','December'];return '${m[value.month-1]} ${value.year}';}
-  void changeMonth(int delta)=>setState(()=>selectedMonth=DateTime(selectedMonth.year,selectedMonth.month+delta));
+  void changeMonth(int delta){setState(()=>selectedMonth=DateTime(selectedMonth.year,selectedMonth.month+delta));load();}
   Future<void> chooseMonth()async{
     final picked=await showDatePicker(context:context,initialDate:selectedMonth,firstDate:DateTime(2020),lastDate:DateTime(2040),initialDatePickerMode:DatePickerMode.year);
-    if(picked!=null)setState(()=>selectedMonth=DateTime(picked.year,picked.month));
+    if(picked!=null){setState(()=>selectedMonth=DateTime(picked.year,picked.month));await load();}
   }
   Color color(String t)=>switch(t){'exam'=>Colors.deepOrange,'admission'=>Colors.purple,'registration'=>Colors.blue,'holiday'=>Colors.green,_=>AppColors.primary};
   Future<void> edit([CalendarEvent? old]) async{
@@ -36,7 +36,7 @@ class _AcademicCalendarScreenState extends State<AcademicCalendarScreen>{
     var type=old?.eventType??'academic';
     var start=DateTime.tryParse(old?.startsOn??'')??DateTime.now();
     var end=DateTime.tryParse(old?.endsOn??'')??start;
-    var allDay=old?.allDay??true; var published=old?.isPublished??true;
+    var allDay=old?.allDay??true; var published=old?.isPublished??false;
     final key=GlobalKey<FormState>();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh){
       Future<void> pick(bool isStart) async{
