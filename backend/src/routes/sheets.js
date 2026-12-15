@@ -109,14 +109,26 @@ router.put('/:id/part-b', (req, res) =>
 /* Independent Part A / Part B marks workflow. */
 router.get('/final-parts/mine', async (req, res) => {
   const { rows } = await pool.query(
-    `select s.id, s.batch, s.status, s.part_a_status, s.part_b_status,
-            a.part, c.code, c.title, c.credit, ca.role
+    `select s.id, s.batch, s.status, s.teacher_status,
+            s.part_a_status, s.part_b_status, a.part, c.code, c.title, c.credit, ca.role
        from course_final_part_assignments a
        join result_sheets s on s.course_id=a.course_id and s.batch=a.batch
        join courses c on c.id=s.course_id
        join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
       where a.teacher_id=$1 and c.course_type='theory'
-      order by c.code, s.batch, a.part`,
+      union all
+     select s.id, s.batch, s.status, s.teacher_status,
+            s.part_a_status, s.part_b_status, 'CT'::char(1) as part,
+            c.code, c.title, c.credit, ca.role
+       from course_assignments ca
+       join result_sheets s on s.course_id=ca.course_id and s.batch=ca.batch
+       join courses c on c.id=s.course_id
+      where ca.teacher_id=$1 and ca.role='course_teacher' and c.course_type='theory'
+        and not exists (
+          select 1 from course_final_part_assignments a
+           where a.course_id=ca.course_id and a.batch=ca.batch and a.teacher_id=ca.teacher_id
+        )
+      order by code, batch, part`,
     [req.user.id]
   );
   res.json({ assignments: rows });
@@ -124,28 +136,44 @@ router.get('/final-parts/mine', async (req, res) => {
 
 router.get('/final-parts/:id', async (req, res) => {
   const part = String(req.query.part || '').toUpperCase();
-  if (!['A', 'B'].includes(part)) throw new ApiError(400, 'part must be A or B');
+  if (!['A', 'B', 'CT'].includes(part)) throw new ApiError(400, 'part must be A, B or CT');
   const sheet = await S.getSheet(pool, req.params.id);
-  const assigned = await pool.query(
-    `select a.id, ca.role from course_final_part_assignments a
-     left join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
-     where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
-    [sheet.course_id, sheet.batch, req.user.id, part]
-  );
-  if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
-  const role = assigned.rows[0].role;
-  if (!['course_teacher', 'examiner'].includes(role)) {
-    throw new ApiError(409, 'Admin must assign this teacher as Course Teacher or Examiner before marks entry');
+  let role;
+  if (part === 'CT') {
+    const duty = await pool.query(
+      "select role from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+      [sheet.course_id, sheet.batch, req.user.id]
+    );
+    role = duty.rows[0]?.role;
+    if (!role) throw new ApiError(403, 'You are not the Course Teacher for this course');
+  } else {
+    const assigned = await pool.query(
+      `select ca.role from course_final_part_assignments a
+       join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+       where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
+      [sheet.course_id, sheet.batch, req.user.id, part]
+    );
+    role = assigned.rows[0]?.role;
+    if (!['course_teacher', 'examiner'].includes(role)) {
+      throw new ApiError(403, `You are not assigned to Final Part ${part}`);
+    }
   }
+
   const roster = await S.loadRoster(pool, sheet);
-  const field = `part_${part.toLowerCase()}`;
-  const columns = role === 'course_teacher' ? [...CFG.CT_FIELDS, field] : [field];
-  const marks = new Map((await pool.query(
-    `select student_id, ${columns.join(', ')} from marks where sheet_id=$1`, [sheet.id]
-  )).rows.map(({ student_id, ...values }) => [student_id, values]));
-  const status = sheet[`part_${part.toLowerCase()}_status`];
+  const ctLocked = sheet.teacher_status !== 'draft';
+  const field = part === 'CT' ? null : `part_${part.toLowerCase()}`;
+  const columns = part === 'CT'
+    ? (ctLocked ? [] : CFG.CT_FIELDS)
+    : (role === 'course_teacher' && !ctLocked ? [...CFG.CT_FIELDS, field] : [field]);
+  const marks = columns.length
+    ? new Map((await pool.query(
+        `select student_id, ${columns.join(', ')} from marks where sheet_id=$1`, [sheet.id]
+      )).rows.map(({ student_id, ...values }) => [student_id, values]))
+    : new Map();
+  const status = part === 'CT' ? sheet.teacher_status : sheet[`part_${part.toLowerCase()}_status`];
   res.json({
-    sheet: { id: sheet.id, batch: sheet.batch, part, my_role: role, status, locked: status !== 'draft',
+    sheet: { id: sheet.id, batch: sheet.batch, part, my_role: role, status,
+      ct_locked: ctLocked, locked: status !== 'draft',
       course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit } },
     students: roster.map((student) => ({ ...student, ...(marks.get(student.id) || {}) }))
   });
@@ -153,36 +181,60 @@ router.get('/final-parts/:id', async (req, res) => {
 
 router.put('/final-parts/:id/marks', async (req, res) => {
   const part = String(req.body?.part || req.query.part || '').toUpperCase();
-  if (!['A', 'B'].includes(part)) throw new ApiError(400, 'part must be A or B');
-  const field = `part_${part.toLowerCase()}`;
+  if (!['A', 'B', 'CT'].includes(part)) throw new ApiError(400, 'part must be A, B or CT');
   const count = await withTx(async (c) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
-    const assignment = await c.query(
-      `select a.id, ca.role from course_final_part_assignments a
-       left join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
-       where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
-      [sheet.course_id, sheet.batch, req.user.id, part]
-    );
-    if (!assignment.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
-    if (sheet[`part_${field.slice(-1)}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
-    const role = assignment.rows[0].role;
-    if (!['course_teacher', 'examiner'].includes(role)) {
-      throw new ApiError(409, 'Admin must assign this teacher as Course Teacher or Examiner before marks entry');
+    let role;
+    if (part === 'CT') {
+      const duty = await c.query(
+        "select role from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+        [sheet.course_id, sheet.batch, req.user.id]
+      );
+      role = duty.rows[0]?.role;
+      if (!role) throw new ApiError(403, 'You are not the Course Teacher for this course');
+      if (sheet.teacher_status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    } else {
+      const assignment = await c.query(
+        `select ca.role from course_final_part_assignments a
+         join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+         where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
+        [sheet.course_id, sheet.batch, req.user.id, part]
+      );
+      role = assignment.rows[0]?.role;
+      if (!['course_teacher', 'examiner'].includes(role)) {
+        throw new ApiError(403, `You are not assigned to Final Part ${part}`);
+      }
+      if (sheet[`part_${part.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
     }
-    const allowed = role === 'course_teacher' ? [...CFG.CT_FIELDS, field] : [field];
+
+    const field = part === 'CT' ? null : `part_${part.toLowerCase()}`;
+    const allowed = part === 'CT'
+      ? CFG.CT_FIELDS
+      : role === 'course_teacher' && sheet.teacher_status === 'draft'
+        ? [...CFG.CT_FIELDS, field] : [field];
     const entries = parseEntries(req.body?.entries, allowed);
     const ids = new Set((await S.loadRoster(c, sheet)).map((student) => student.id));
     let changed = 0;
     for (const entry of entries) {
       if (!ids.has(entry.student_id)) throw new ApiError(400, 'Student is not enrolled in this course and batch');
       const keys = Object.keys(entry.values);
-      const old = (await c.query(`select ${keys.join(', ')} from marks where sheet_id=$1 and student_id=$2`, [sheet.id, entry.student_id])).rows[0] || {};
+      const old = (await c.query(
+        `select ${keys.join(', ')} from marks where sheet_id=$1 and student_id=$2`,
+        [sheet.id, entry.student_id]
+      )).rows[0] || {};
       const diff = keys.filter((key) => old[key] !== entry.values[key]);
       if (!diff.length) continue;
       await c.query(
-        `insert into marks (sheet_id,student_id,${diff.join(', ')}) values ($1,$2,${diff.map((_, i) => '
-    await audit(c, req.user.id, 'final_part.marks.update', 'marks', sheet.id,
-      null, { part, updated_students: changed });
+        `insert into marks (sheet_id,student_id,${diff.join(', ')})
+         values ($1,$2,${diff.map((_, i) => '$' + (i + 3)).join(', ')})
+         on conflict (sheet_id,student_id)
+         do update set ${diff.map((key) => `${key}=excluded.${key}`).join(', ')}, updated_at=now()`,
+        [sheet.id, entry.student_id, ...diff.map((key) => entry.values[key])]
+      );
+      changed++;
+    }
+    await audit(c, req.user.id, part === 'CT' ? 'course_teacher.ct_marks.update' : 'final_part.marks.update',
+      'marks', sheet.id, null, { part, updated_students: changed });
     return changed;
   });
   res.json({ ok: true, part, updated_students: count });
@@ -190,38 +242,86 @@ router.put('/final-parts/:id/marks', async (req, res) => {
 
 router.post('/final-parts/:id/submit', async (req, res) => {
   const part = String(req.body?.part || req.query.part || '').toUpperCase();
-  if (!['A', 'B'].includes(part)) throw new ApiError(400, 'part must be A or B');
-  const field = `part_${part.toLowerCase()}`;
+  if (!['A', 'B', 'CT'].includes(part)) throw new ApiError(400, 'part must be A, B or CT');
   await withTx(async (c) => {
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
-    const assigned = await c.query(
-      'select id from course_final_part_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and part=$4',
-      [sheet.course_id, sheet.batch, req.user.id, part]
-    );
-    if (!assigned.rows[0]) throw new ApiError(403, `You are not assigned to Part ${part}`);
-    const statusCol = `part_${field.slice(-1)}_status`;
-    if (sheet[statusCol] !== 'draft') throw new ApiError(409, 'This final part has already been submitted');
     const roster = await S.loadRoster(c, sheet);
     if (!roster.length) throw new ApiError(400, 'No enrolled students');
-    const marks = new Map((await c.query(
-      `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
-    )).rows.map((row) => [row.student_id, row[field]]));
-    const missing = roster.filter((student) => marks.get(student.id) === null || marks.get(student.id) === undefined);
-    if (missing.length) throw new ApiError(422, `Part ${part} marks are incomplete`,
-      missing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: `Part ${part} missing` })));
-    await c.query(
-      `update result_sheets set ${statusCol}='submitted', part_${field.slice(-1)}_submitted_at=now() where id=$1`,
-      [sheet.id]
-    );
+
+    if (part === 'CT') {
+      const duty = await c.query(
+        "select id from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+        [sheet.course_id, sheet.batch, req.user.id]
+      );
+      if (!duty.rows[0]) throw new ApiError(403, 'You are not the Course Teacher for this course');
+      if (sheet.teacher_status !== 'draft') throw new ApiError(409, 'Course Teacher marks have already been submitted');
+      const marks = new Map((await c.query(
+        `select student_id, ${CFG.CT_FIELDS.join(', ')} from marks where sheet_id=$1`, [sheet.id]
+      )).rows.map((row) => [row.student_id, row]));
+      const missing = roster.filter((student) => {
+        const row = marks.get(student.id);
+        return !row || CFG.CT_FIELDS.some((key) => row[key] === null || row[key] === undefined);
+      });
+      if (missing.length) throw new ApiError(422, 'Course Teacher CT marks are incomplete',
+        missing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: 'One or more CT marks missing' })));
+      await c.query(
+        "update result_sheets set teacher_status='submitted', teacher_submitted_at=now() where id=$1",
+        [sheet.id]
+      );
+      await audit(c, req.user.id, 'course_teacher.ct_marks.submit', 'result_sheet', sheet.id, null, { part: 'CT' });
+    } else {
+      const assigned = await c.query(
+        `select ca.role from course_final_part_assignments a
+         join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+         where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
+        [sheet.course_id, sheet.batch, req.user.id, part]
+      );
+      const role = assigned.rows[0]?.role;
+      if (!['course_teacher', 'examiner'].includes(role)) {
+        throw new ApiError(403, `You are not assigned to Final Part ${part}`);
+      }
+      const field = `part_${part.toLowerCase()}`;
+      const statusCol = `part_${part.toLowerCase()}_status`;
+      if (sheet[statusCol] !== 'draft') throw new ApiError(409, 'This final part has already been submitted');
+      const marks = new Map((await c.query(
+        `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
+      )).rows.map((row) => [row.student_id, row[field]]));
+      const missing = roster.filter((student) => marks.get(student.id) === null || marks.get(student.id) === undefined);
+      if (missing.length) throw new ApiError(422, `Part ${part} marks are incomplete`,
+        missing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: `Part ${part} missing` })));
+
+      // Course Teacher's CT responsibility is mandatory even when both final parts
+      // are assigned to the Examiner. Submitting a CT-owned part also submits CT marks.
+      if (role === 'course_teacher' && sheet.teacher_status === 'draft') {
+        const allMarks = new Map((await c.query(
+          `select student_id, ${CFG.CT_FIELDS.join(', ')} from marks where sheet_id=$1`, [sheet.id]
+        )).rows.map((row) => [row.student_id, row]));
+        const ctMissing = roster.filter((student) => {
+          const row = allMarks.get(student.id);
+          return !row || CFG.CT_FIELDS.some((key) => row[key] === null || row[key] === undefined);
+        });
+        if (ctMissing.length) throw new ApiError(422, 'Course Teacher CT marks are incomplete',
+          ctMissing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: 'One or more CT marks missing' })));
+        await c.query(
+          "update result_sheets set teacher_status='submitted', teacher_submitted_at=now() where id=$1",
+          [sheet.id]
+        );
+      }
+      await c.query(
+        `update result_sheets set ${statusCol}='submitted', part_${part.toLowerCase()}_submitted_at=now() where id=$1`,
+        [sheet.id]
+      );
+      await audit(c, req.user.id, 'final_part.submit', 'result_sheet', sheet.id, null, { part, role });
+    }
+
     const latest = await c.query(
       'select teacher_status, part_a_status, part_b_status from result_sheets where id=$1',
       [sheet.id]
     );
-    const s = latest.rows[0];
-    if (s.teacher_status === 'submitted' && s.part_a_status === 'submitted' && s.part_b_status === 'submitted') {
+    const state = latest.rows[0];
+    if (state.teacher_status === 'submitted' && state.part_a_status === 'submitted' && state.part_b_status === 'submitted') {
       await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
     }
-    await audit(c, req.user.id, 'final_part.submit', 'result_sheet', sheet.id, null, { part });
   });
   res.json({ ok: true, part, status: 'submitted' });
 });
