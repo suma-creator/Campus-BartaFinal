@@ -63,6 +63,9 @@ router.get('/:id', async (req, res) => {
 
 async function saveMarks(req, res, { role, statusCol, courseTeacher = false }) {
   const updated = await withTx(async (c) => {
+    // The API uses a direct PostgreSQL connection, so propagate the verified
+    // JWT identity for database authorization triggers (auth.uid() is NULL).
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     const assignment = await S.assignedAssignment(c, sheet, req.user.id, role);
     const finalField = `part_${assignment.final_part.toLowerCase()}`;
@@ -183,6 +186,8 @@ router.put('/final-parts/:id/marks', async (req, res) => {
   const part = String(req.body?.part || req.query.part || '').toUpperCase();
   if (!['A', 'B', 'CT'].includes(part)) throw new ApiError(400, 'part must be A, B or CT');
   const count = await withTx(async (c) => {
+    // Required by marks authorization triggers when using DATABASE_URL.
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     let role;
     if (part === 'CT') {
@@ -502,6 +507,7 @@ router.put('/sessional/:id/marks', async (req, res) => {
   }
 
   const updated = await withTx(async (c) => {
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not editable');
