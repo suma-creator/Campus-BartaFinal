@@ -520,11 +520,11 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             const SizedBox(height: 18),
             Row(
               children: [
-                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_results'] ?? 0).toString(), label: _tr(context, 'Pending results'), icon: Icons.pending_actions_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_results'] ?? 0).toString(), label: _tr(context, 'Pending results'), icon: Icons.pending_actions_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen())))),
                 SizedBox(width: 10),
-                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_resources'] ?? 0).toString(), label: _tr(context, 'Approvals'), icon: Icons.approval_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_resources'] ?? 0).toString(), label: _tr(context, 'Approvals'), icon: Icons.approval_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())))),
                 SizedBox(width: 10),
-                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['resource_reports'] ?? 0).toString(), label: _tr(context, 'Reports'), icon: Icons.bar_chart_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['resource_reports'] ?? 0).toString(), label: _tr(context, 'Reports'), icon: Icons.bar_chart_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())))),
               ],
             ),
             const SizedBox(height: 22),
@@ -664,14 +664,18 @@ class _AdminStatCard extends StatelessWidget {
   final String value;
   final String label;
   final IconData icon;
+  final VoidCallback onTap;
 
-  const _AdminStatCard({required this.value, required this.label, required this.icon});
+  const _AdminStatCard({required this.value, required this.label, required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 13),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -683,6 +687,7 @@ class _AdminStatCard extends StatelessWidget {
             Text(label, maxLines: 2, style: theme.textTheme.labelSmall?.copyWith(color: AppColors.gray, height: 1.2)),
           ],
         ),
+      ),
       ),
     );
   }
