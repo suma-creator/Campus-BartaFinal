@@ -36,8 +36,8 @@ router.post('/', adminOnly, async (req, res) => {
   const vals = cols.map(k => data[k]);
   const placeholders = cols.map((_, i) => '$' + (i + 1));
   const { rows } = await pool.query(
-    `insert into student_clubs (${cols.join(',')},created_by,updated_by) values (${placeholders.join(',')},$${cols.length+1},$${cols.length+1}) returning *`,
-    [...vals, req.user.id]);
+    `insert into student_clubs (${cols.join(',')},created_by,updated_by) values (${placeholders.join(',')},${cols.length+1},${cols.length+2}) returning *`,
+    [...vals, req.user.id, req.user.id]);
   res.status(201).json({ club: rows[0] });
 });
 
