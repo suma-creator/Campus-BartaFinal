@@ -1291,6 +1291,12 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
     );
   }
 
+  void _openMyClasses() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TeacherClassesScreen()),
+    );
+  }
+
   void _more() {
     showModalBottomSheet<void>(
       context: context,
