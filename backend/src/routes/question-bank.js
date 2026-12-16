@@ -52,6 +52,7 @@ router.post('/', upload.single('file'), async(req,res)=>{
    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true,$17,$18,case when $17='approved' then now() else null end)
    returning id,title,status,created_at`,
   [title,clean(req.body.description,3000)||null,resourceType,isUuid(req.body.department_id)?req.body.department_id:null,Number(req.body.semester)||null,clean(req.body.course_code,30)||null,clean(req.body.course_title,200)||null,Number(req.body.academic_year)||null,clean(req.body.exam_type,50)||null,req.file?.originalname||null,mimeType||null,req.file?.size||null,data,req.file?null:externalUrl,hash,req.user.id,req.user.role==='admin'?'approved':'pending',req.user.role==='admin'?req.user.id:null]);
+ await pool.query('insert into audit_logs(actor_id,action,entity,entity_id,new_value) values($1,$2,$3,$4,$5)',[req.user.id,req.user.role==='admin'?'question_resource.admin_publish':'question_resource.upload','question_resource',rows[0].id,JSON.stringify({title:rows[0].title,status:rows[0].status})]);
  res.status(201).json({resource:rows[0]});
 });
 
@@ -75,8 +76,10 @@ router.post('/:id/review',requireRole('teacher','admin'),async(req,res)=>{
     join course_assignments a on a.course_id=c.id and a.teacher_id=$1 where r.id=$2 limit 1`,[req.user.id,req.params.id]);
   if(!check.rows.length)throw new ApiError(403,'Teachers can review resources only for their assigned courses');
  }
+ const previous=await pool.query('select id,title,status from question_resources where id=$1',[req.params.id]);
+ if(!previous.rows.length)throw new ApiError(404,'Resource not found');
  const {rows}=await pool.query('update question_resources set status=$1,reviewed_by=$2,reviewed_at=now(),review_note=$3,updated_at=now() where id=$4 returning id,status',[status,req.user.id,note||null,req.params.id]);
- if(!rows.length)throw new ApiError(404,'Resource not found');
+ await pool.query('insert into audit_logs(actor_id,action,entity,entity_id,old_value,new_value) values($1,$2,$3,$4,$5,$6)',[req.user.id,'question_resource.review','question_resource',req.params.id,JSON.stringify(previous.rows[0]),JSON.stringify({status,review_note:note||null})]);
  res.json({resource:rows[0]});
 });
 
