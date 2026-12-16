@@ -12,7 +12,7 @@ class Department {
 }
 
 class Faculty {
-  final int id;
+  final String id;
   final String name;
   final String designation;
   final String? email;
@@ -33,7 +33,7 @@ class Faculty {
   });
 
   factory Faculty.fromJson(Map<String, dynamic> j) => Faculty(
-        id: j['id'],
+        id: j['id'].toString(),
         name: j['name'],
         designation: j['designation'],
         email: j['email'],
@@ -67,5 +67,46 @@ class DirectoryService {
     final query = params.isEmpty ? '' : '?${params.join('&')}';
     final data = await _get('/directory/faculty$query');
     return data.map((e) => Faculty.fromJson(e)).toList();
+  }
+
+  static Future<void> createFaculty({
+    required String name,
+    required String designation,
+    required String departmentId,
+    String? email,
+    String? phone,
+    String? room,
+  }) async {
+    await ApiClient.post('/directory/faculty', body: {
+      'name': name,
+      'designation': designation,
+      'department_id': departmentId,
+      'email': email,
+      'phone': phone,
+      'room': room,
+    });
+  }
+
+  static Future<void> updateFaculty({
+    required String id,
+    required String name,
+    required String designation,
+    required String departmentId,
+    String? email,
+    String? phone,
+    String? room,
+  }) async {
+    await ApiClient.put('/directory/faculty/$id', body: {
+      'name': name,
+      'designation': designation,
+      'department_id': departmentId,
+      'email': email,
+      'phone': phone,
+      'room': room,
+    });
+  }
+
+  static Future<void> deleteFaculty(String id) async {
+    await ApiClient.delete('/directory/faculty/$id');
   }
 }
