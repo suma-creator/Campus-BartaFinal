@@ -850,7 +850,7 @@ router.get('/moderation', async (req, res) => {
 /** Resolve a report after the administrator has reviewed it. */
 router.post('/moderation/reports/:id/dismiss', async (req, res) => {
   const reportId = req.params.id;
-  if (!/^\\d+$/.test(reportId)) throw new ApiError(400, 'Invalid report ID');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reportId)) throw new ApiError(400, 'Invalid report ID');
   await withTx(async (client) => {
     const found = await client.query(
       'delete from question_resource_reports where id=$1 returning id,resource_id,reason,reported_by',
