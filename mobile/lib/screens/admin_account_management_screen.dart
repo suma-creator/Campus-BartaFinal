@@ -31,7 +31,7 @@ class _AdminAccountManagementScreenState
     });
     try {
       final data = await ApiClient.get(
-        '/admin/users?role=$_role&include_deleted=$_showDeleted',
+        '/admin/users?role=$_role${_showDeleted ? '&include_deleted=true' : ''}',
       );
       if (data is! Map || data['users'] is! List) {
         throw ApiException('Invalid users response.');
@@ -123,15 +123,36 @@ class _AdminAccountManagementScreenState
           ),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Card(
+                color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: _loading ? null : _loadUsers,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Retry'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : _users.isEmpty
-                    ? const Center(child: Text('No accounts found.'))
-                    : RefreshIndicator(
+                : _error != null
+                    ? const SizedBox.shrink()
+                    : _users.isEmpty
+                        ? const Center(child: Text('No accounts found.'))
+                        : RefreshIndicator(
                         onRefresh: _loadUsers,
                         child: ListView.separated(
                           padding: const EdgeInsets.all(12),
