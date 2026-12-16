@@ -1265,6 +1265,38 @@ class _TeacherDashboard extends StatefulWidget {
 
 class _TeacherDashboardState extends State<_TeacherDashboard> {
   int _selectedTab = 0;
+  List<RoutineEntry> _todayRoutine = [];
+  bool _routineLoading = true;
+  String? _routineError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTodayRoutine();
+  }
+
+  Future<void> _loadTodayRoutine() async {
+    try {
+      final entries = await RoutineService.getEntries();
+      final today = DateTime.now().weekday % 7;
+      entries.removeWhere((entry) => entry.dayOfWeek != today);
+      entries.sort((a, b) => a.startsAt.compareTo(b.startsAt));
+      if (mounted) {
+        setState(() {
+          _todayRoutine = entries;
+          _routineLoading = false;
+          _routineError = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _routineError = e.toString();
+          _routineLoading = false;
+        });
+      }
+    }
+  }
 
   void _openNotices() {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
@@ -1531,41 +1563,50 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(.18),
-                        borderRadius: BorderRadius.circular(14),
+                    Row(children: [
+                      const Icon(Icons.calendar_today_outlined, color: AppColors.primary),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text("Today's classes",
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800))),
+                      IconButton(
+                        tooltip: 'Refresh schedule',
+                        onPressed: _loadTodayRoutine,
+                        icon: const Icon(Icons.refresh),
                       ),
-                      child: const Icon(
-                        Icons.calendar_today_outlined,
-                        color: AppColors.charcoal,
-                      ),
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Today's classes",
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Your assigned class schedule will appear here when published.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.gray,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ]),
+                    if (_routineLoading)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_routineError != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.cloud_off_outlined),
+                        title: const Text('Could not load today’s classes'),
+                        subtitle: Text(_routineError!),
+                      )
+                    else if (_todayRoutine.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Text('No assigned classes scheduled for today.'),
+                      )
+                    else
+                      ..._todayRoutine.map((entry) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0x1FE8A835),
+                          child: Icon(Icons.menu_book_outlined, color: AppColors.charcoal),
+                        ),
+                        title: Text(entry.courseCode,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${entry.startsAt} – ${entry.endsAt}'
+                          '${(entry.room ?? '').isEmpty ? '' : ' • Room ${entry.room}'}'
+                          '${(entry.batch).isEmpty ? '' : ' • ${entry.batch}'}'),
+                      )),
                   ],
                 ),
               ),
