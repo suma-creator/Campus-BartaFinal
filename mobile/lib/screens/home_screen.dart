@@ -26,6 +26,7 @@ import 'admin_account_management_screen.dart';
 import 'admin_audit_log_screen.dart';
 import 'admin_moderation_screen.dart';
 import 'cr_announcements_screen.dart';
+import 'student_notifications_screen.dart';
 import 'clubs_screen.dart';
 import 'question_bank_screen.dart';
 import 'teacher_classes_screen.dart';
@@ -801,6 +802,10 @@ class _StudentDashboardState extends State<_StudentDashboard> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'student')));
   }
 
+  void _openNotifications() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudentNotificationsScreen()));
+  }
+
   void _openResults() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const ResultsScreen()),
@@ -950,7 +955,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
           ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
-            onPressed: () => _showComingSoon('Notifications'),
+            onPressed: _openNotifications,
             icon: const Icon(Icons.notifications_none_rounded),
           ),
           const SizedBox(width: 4),
@@ -1105,7 +1110,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
             Card(
               child: InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: () => _showComingSoon('Class updates'),
+                onTap: _openCrAnnouncements,
                 child: const Padding(
                   padding: EdgeInsets.all(15),
                   child: Row(
