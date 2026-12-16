@@ -19,7 +19,7 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
-    final data = await ApiClient.get('/api/teacher-profile/my-classes');
+    final data = await ApiClient.get('/teacher-profile/my-classes');
     final rows = data is Map ? data['classes'] : null;
     if (rows is! List) return [];
     return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
