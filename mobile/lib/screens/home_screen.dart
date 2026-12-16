@@ -23,6 +23,7 @@ import 'academic_calendar_screen.dart';
 import 'cr_announcements_screen.dart';
 import 'clubs_screen.dart';
 import 'question_bank_screen.dart';
+import 'teacher_classes_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -722,6 +723,12 @@ class _StudentDashboardState extends State<_StudentDashboard> {
   void _openDirectory() {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const DirectoryScreen()),
+    );
+  }
+
+  void _openMyClasses() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TeacherClassesScreen()),
     );
   }
 
@@ -1556,7 +1563,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                     icon: Icons.groups_outlined,
                     title: _tr(context, 'My classes'),
                     subtitle: _tr(context, 'Assigned courses'),
-                    onTap: () => _message('My classes'),
+                    onTap: _openMyClasses,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1599,7 +1606,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 _StudentActionTile(
                   icon: Icons.groups_outlined,
                   label: _tr(context, 'My Classes'),
-                  onTap: () => _message('My classes'),
+                  onTap: _openMyClasses,
                 ),
                 _StudentActionTile(
                   icon: Icons.contacts_outlined,
