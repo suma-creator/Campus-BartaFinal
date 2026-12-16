@@ -11,7 +11,7 @@ class _NoticeBoardScreenState extends State<NoticeBoardScreen>{
  @override void initState(){super.initState();_load();}
  @override void dispose(){_search.dispose();super.dispose();}
  String _name(String v)=>switch(v){'academic'=>'Academic','exam'=>'Exam','admission'=>'Admission','general'=>'General',_=>'All'};
- Future<void> _load() async {setState(()=>_loading=true);try{final v=await NoticeService.list(category:_category,search:_search.text.trim());if(mounted)setState(()=>_items=v);}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_loading=false);}}
+ Future<void> _load() async {setState(()=>{_loading=true,_error=null});try{final v=await NoticeService.list(category:_category,search:_search.text.trim());if(mounted)setState(()=>_items=v);}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_loading=false);}}
  Future<void> _compose([CampusNotice? n]) async {
   final title=TextEditingController(text:n?.title??''),body=TextEditingController(text:n?.body??'');String cat=n?.category??'general';bool pin=n?.isPinned??false;
   final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,sd)=>AlertDialog(
