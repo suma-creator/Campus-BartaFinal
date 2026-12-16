@@ -14,7 +14,7 @@ const detectedMime = file => {
  if (!file?.buffer?.length) return null;
  const b = file.buffer, name = String(file.originalname || '').toLowerCase();
  if (b.subarray(0,5).toString('ascii') === '%PDF-') return name.endsWith('.pdf') ? 'application/pdf' : null;
- if (b.length >= 3 && b[0]===0xff && b[1]===0xd8 && b[2]===0xff) return /\\.jpe?g$/.test(name) ? 'image/jpeg' : null;
+ if (b.length >= 3 && b[0]===0xff && b[1]===0xd8 && b[2]===0xff) return /\.jpe?g$/.test(name) ? 'image/jpeg' : null;
  if (b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return name.endsWith('.png') ? 'image/png' : null;
  if (b.subarray(0,4).toString('ascii')==='RIFF' && b.subarray(8,12).toString('ascii')==='WEBP') return name.endsWith('.webp') ? 'image/webp' : null;
  return null;
