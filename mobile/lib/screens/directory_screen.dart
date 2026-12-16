@@ -15,7 +15,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   final _search = TextEditingController();
   List<Department> _departments = [];
   List<Faculty> _faculty = [];
-  int? _selectedDept;
+  String? _selectedDept;
   bool _loading = true;
   String? _error;
 
