@@ -108,7 +108,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
         ]))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save event')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(existing == null ? 'Save event' : 'Update event')),
         ],
       ),
     ));
