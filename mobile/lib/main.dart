@@ -142,7 +142,9 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                                         textAlign: TextAlign.center),
                                     const SizedBox(height: 16),
                                     ElevatedButton(
-                                      onPressed: () => (context as Element).markNeedsBuild(),
+                                      onPressed: () => setState(() {
+                            _initialUser = _loadInitialUser();
+                          }),
                                       child: Text(AppLocalizations.of(context).retry),
                                     ),
                                   ],
