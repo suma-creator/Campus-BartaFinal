@@ -37,24 +37,25 @@ class _ClubsScreenState extends State<ClubsScreen> {
     final mission = TextEditingController(text: club?['mission']?.toString() ?? '');
     final email = TextEditingController(text: club?['contact_email']?.toString() ?? '');
     final phone = TextEditingController(text: club?['contact_phone']?.toString() ?? '');
+    final howToJoin = TextEditingController(text: club?['how_to_join']?.toString() ?? '');
     bool published = club?['is_published'] == true;
     final save = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx,setDialog) => AlertDialog(
       title: Text(club == null ? 'Add Club' : 'Edit Club'),
       content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final item in <(String,TextEditingController)>[('Club name',name),('Category',category),('Faculty advisor',advisor),('President',president),('Description',description),('Mission',mission),('Contact email',email),('Contact phone',phone)])
+        for (final item in <(String,TextEditingController)>[('Club name',name),('Category',category),('Faculty advisor',advisor),('President',president),('Description',description),('Mission',mission),('Contact email',email),('Contact phone',phone),('How to join',howToJoin)])
           Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(controller:item.$2, maxLines: item.$1 == 'Description' || item.$1 == 'Mission' ? 3 : 1, decoration: InputDecoration(labelText:item.$1,border:const OutlineInputBorder()))),
         SwitchListTile(value:published,onChanged:(v)=>setDialog(()=>published=v),title:const Text('Publish to students and teachers')),
       ]))),
       actions: [TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))],
     )));
     if (save == true) {
-      final data = {'name':name.text.trim(),'category':category.text.trim(),'faculty_advisor':advisor.text.trim(),'president':president.text.trim(),'description':description.text.trim(),'mission':mission.text.trim(),'contact_email':email.text.trim(),'contact_phone':phone.text.trim(),'is_published':published};
+      final data = {'name':name.text.trim(),'category':category.text.trim(),'faculty_advisor':advisor.text.trim(),'president':president.text.trim(),'description':description.text.trim(),'mission':mission.text.trim(),'contact_email':email.text.trim(),'contact_phone':phone.text.trim(),'how_to_join':howToJoin.text.trim(),'is_published':published};
       try {
         if (club == null) { await ApiClient.post('/clubs',body:data); } else { await ApiClient.put('/clubs/${club['id']}',body:data); }
         await _load();
       } catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString()))); }
     }
-    name.dispose();category.dispose();advisor.dispose();president.dispose();description.dispose();mission.dispose();email.dispose();phone.dispose();
+    name.dispose();category.dispose();advisor.dispose();president.dispose();description.dispose();mission.dispose();email.dispose();phone.dispose();howToJoin.dispose();
   }
 
   Future<void> _toggleMembership(Map<String,dynamic> club) async {
