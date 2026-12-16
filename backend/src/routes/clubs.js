@@ -5,7 +5,7 @@ const { ApiError } = require('../errors');
 
 const router = express.Router();
 const adminOnly = requireRole('admin');
-const fields = ['name','category','description','mission','logo_url','faculty_advisor','president','contact_email','contact_phone','how_to_join','is_published','is_active'];
+const fields = ['name','category','description','mission','logo_url','contact_email','contact_phone','how_to_join','is_published','is_active'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function payload(body = {}) {
@@ -95,10 +95,30 @@ router.post('/:id/events', adminOnly, async (req, res) => {
   if (!uuid.test(req.params.id)) throw new ApiError(400, 'Invalid club ID');
   const { title, description=null, event_date=null, location=null, is_published=false } = req.body || {};
   if (typeof title !== 'string' || !title.trim()) throw new ApiError(400, 'Event title is required');
+  if (event_date && Number.isNaN(Date.parse(event_date))) throw new ApiError(400, 'Invalid event date/time');
   const { rows } = await pool.query(
     'insert into student_club_events(club_id,title,description,event_date,location,is_published,created_by) values($1,$2,$3,$4,$5,$6,$7) returning *',
-    [req.params.id,title.trim(),description,event_date,location,is_published,req.user.id]);
+    [req.params.id,title.trim(),description, event_date,location,is_published===true,req.user.id]);
   res.status(201).json({ event: rows[0] });
+});
+
+router.put('/:id/events/:eventId', adminOnly, async (req, res) => {
+  if (!uuid.test(req.params.id) || !uuid.test(req.params.eventId)) throw new ApiError(400, 'Invalid event ID');
+  const { title, description=null, event_date=null, location=null, is_published=true } = req.body || {};
+  if (typeof title !== 'string' || !title.trim()) throw new ApiError(400, 'Event title is required');
+  if (event_date && Number.isNaN(Date.parse(event_date))) throw new ApiError(400, 'Invalid event date/time');
+  const { rows } = await pool.query(
+    'update student_club_events set title=$1,description=$2,event_date=$3,location=$4,is_published=$5 where id=$6 and club_id=$7 returning *',
+    [title.trim(),description,event_date,location,is_published===true,req.params.eventId,req.params.id]);
+  if (!rows[0]) throw new ApiError(404, 'Event not found');
+  res.json({ event: rows[0] });
+});
+
+router.delete('/:id/events/:eventId', adminOnly, async (req, res) => {
+  if (!uuid.test(req.params.id) || !uuid.test(req.params.eventId)) throw new ApiError(400, 'Invalid event ID');
+  const result = await pool.query('delete from student_club_events where id=$1 and club_id=$2 returning id', [req.params.eventId,req.params.id]);
+  if (!result.rowCount) throw new ApiError(404, 'Event not found');
+  res.json({ ok: true });
 });
 
 module.exports = router;
