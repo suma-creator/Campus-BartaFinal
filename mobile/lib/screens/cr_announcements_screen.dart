@@ -54,15 +54,15 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
     }
   }
 
-  Future<void> _compose() async {
-    final title = TextEditingController();
-    final body = TextEditingController();
+  Future<void> _compose({CrAnnouncement? existing}) async {
+    final title = TextEditingController(text: existing?.title ?? '');
+    final body = TextEditingController(text: existing?.body ?? '');
     final formKey = GlobalKey<FormState>();
 
     final submitted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(tr('Submit CR announcement')),
+        title: Text(tr(existing == null ? 'Post class update' : 'Edit class update')),
         content: SizedBox(
           width: 440,
           child: Form(
@@ -94,7 +94,7 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(tr(
-                    'Your announcement will be reviewed by an administrator before it becomes public.',
+                    'This update will be visible to your own batch and section immediately. Keep it accurate and relevant.',
                   )),
                 ],
               ),
@@ -112,7 +112,7 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
                 Navigator.pop(dialogContext, true);
               }
             },
-            child: Text(tr('Submit for review')),
+            child: Text(tr(existing == null ? 'Publish class update' : 'Save changes')),
           ),
         ],
       ),
@@ -120,13 +120,14 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
 
     if (submitted == true) {
       try {
-        await CrAnnouncementsService.submit(
-          title: title.text.trim(),
-          body: body.text.trim(),
-        );
+        if (existing == null) {
+          await CrAnnouncementsService.submit(title: title.text.trim(), body: body.text.trim());
+        } else {
+          await CrAnnouncementsService.update(existing.id, title: title.text.trim(), body: body.text.trim());
+        }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(tr('Sent for admin review.'))),
+            SnackBar(content: Text(tr(existing == null ? 'Class update published.' : 'Class update updated.'))),
           );
         }
         await _load();
@@ -249,6 +250,20 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           if (admin) _buildRepresentativesCard(),
+          if (!admin && canPost)
+            Card(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [const Icon(Icons.verified_user_outlined), const SizedBox(width: 8), Expanded(child: Text(tr('Class Representative Workspace'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)))]),
+                  const SizedBox(height: 8),
+                  Text(tr('You are an appointed CR. You can publish class updates for your own batch and section, and edit or remove your own updates.')),
+                  const SizedBox(height: 8),
+                  Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: () => _compose(), icon: const Icon(Icons.add), label: Text(tr('Post class update')))),
+                ]),
+              ),
+            ),
           if (!admin && !canPost)
             Card(
               child: Padding(
@@ -370,6 +385,11 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
                   ],
                 ),
               ),
+            if (item.canEdit && !admin)
+              Align(alignment: Alignment.centerRight, child: Wrap(children: [
+                TextButton.icon(onPressed: () => _compose(existing: item), icon: const Icon(Icons.edit_outlined), label: Text(tr('Edit'))),
+                TextButton.icon(onPressed: () => _delete(item), icon: const Icon(Icons.delete_outline), label: Text(tr('Delete'))),
+              ])),
             if (admin && item.status != 'pending')
               Align(
                 alignment: Alignment.centerRight,
