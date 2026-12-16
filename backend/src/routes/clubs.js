@@ -22,10 +22,12 @@ router.get('/', async (req, res) => {
   const { rows } = await pool.query(
     `select c.*,
        coalesce((select json_agg(json_build_object('id',e.id,'title',e.title,'description',e.description,'event_date',e.event_date,'location',e.location) order by e.event_date)
-         from student_club_events e where e.club_id=c.id and (e.is_published=true or $1::boolean)), '[]'::json) as events
+         from student_club_events e where e.club_id=c.id and (e.is_published=true or $1::boolean)), '[]'::json) as events,
+       exists(select 1 from student_club_memberships m where m.club_id=c.id and m.user_id=$2 and m.status='active') as is_member,
+       (select count(*)::int from student_club_memberships m where m.club_id=c.id and m.status='active') as member_count
      from student_clubs c
      where c.is_active=true and (c.is_published=true or $1::boolean)
-     order by c.name`, [admin]);
+     order by c.name`, [admin, req.user.id]);
   res.json({ clubs: rows });
 });
 
@@ -61,6 +63,31 @@ router.delete('/:id', adminOnly, async (req, res) => {
     'update student_clubs set is_active=false,updated_by=$1,updated_at=now() where id=$2 returning id',
     [req.user.id, req.params.id]);
   if (!rows[0]) throw new ApiError(404, 'Club not found');
+  res.json({ ok: true });
+});
+
+router.post('/:id/join', requireRole('student'), async (req, res) => {
+  if (!uuid.test(req.params.id)) throw new ApiError(400, 'Invalid club ID');
+  const club = await pool.query('select id from student_clubs where id=$1 and is_active=true and is_published=true', [req.params.id]);
+  if (!club.rowCount) throw new ApiError(404, 'Club not found');
+  const { rows } = await pool.query(
+    `insert into student_club_memberships(club_id,user_id,status)
+     values($1,$2,'active')
+     on conflict(club_id,user_id) do update set status='active',joined_at=now(),updated_at=now()
+     returning id,club_id,status,joined_at`,
+    [req.params.id, req.user.id]
+  );
+  res.status(201).json({ membership: rows[0] });
+});
+
+router.delete('/:id/membership', requireRole('student'), async (req, res) => {
+  if (!uuid.test(req.params.id)) throw new ApiError(400, 'Invalid club ID');
+  const result = await pool.query(
+    `update student_club_memberships set status='left',updated_at=now()
+      where club_id=$1 and user_id=$2 and status='active'`,
+    [req.params.id, req.user.id]
+  );
+  if (!result.rowCount) throw new ApiError(404, 'Active membership not found');
   res.json({ ok: true });
 });
 
