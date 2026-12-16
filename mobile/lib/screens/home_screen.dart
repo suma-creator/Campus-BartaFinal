@@ -22,6 +22,7 @@ import 'class_routine_screen.dart';
 import 'academic_calendar_screen.dart';
 import 'cr_announcements_screen.dart';
 import 'clubs_screen.dart';
+import 'question_bank_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -232,6 +233,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     _Feature('Notices', Icons.campaign_outlined),
     _Feature('CR Announcements', Icons.record_voice_over_outlined),
     _Feature('Clubs', Icons.groups_outlined),
+    _Feature('Question Bank', Icons.menu_book_outlined),
     _Feature('Moderation', Icons.shield_outlined),
   ];
 
@@ -509,6 +511,8 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => AcademicCalendarScreen(userRole: widget.user.role)));
                     } else if (feature.label == 'Clubs') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ClubsScreen(role: 'admin')));
+                    } else if (feature.label == 'Question Bank') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'admin')));
                     } else {
                       _showModuleMessage(feature.label);
                     }
@@ -748,7 +752,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 title: _tr(context, 'Question Bank'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  _showComingSoon('Question Bank');
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'student')));
                 },
               ),
               _MoreMenuTile(
@@ -1099,7 +1103,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 _StudentActionTile(
                   icon: Icons.menu_book_outlined,
                   label: _tr(context, 'Question Bank'),
-                  onTap: () => _showComingSoon('Question Bank'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'student'))),
                 ),
                 _StudentActionTile(
                   icon: Icons.calendar_month_outlined,
