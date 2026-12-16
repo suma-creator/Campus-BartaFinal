@@ -119,7 +119,7 @@ class HomeScreen extends StatelessWidget {
 
   void _open(BuildContext context, _Feature item) {
     if (item.label == 'Directory') {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DirectoryScreen(userRole: user.role)));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => DirectoryScreen(userRole: user.role)));
     } else if (item.label == 'My Results') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ResultsScreen()));
     } else if (item.label == 'Class Routine') {
@@ -380,7 +380,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => const DirectoryScreen(userRole: user.role)));
+                            builder: (_) => DirectoryScreen(userRole: widget.user.role)));
                       },
                     ),
                     ListTile(
@@ -722,7 +722,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
 
   void _openDirectory() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DirectoryScreen(userRole: user.role)),
+      MaterialPageRoute(builder: (_) => DirectoryScreen(userRole: widget.user.role)),
     );
   }
 
@@ -1281,7 +1281,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
 
   void _openDirectory() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DirectoryScreen(userRole: user.role)),
+      MaterialPageRoute(builder: (_) => DirectoryScreen(userRole: widget.user.role)),
     );
   }
 
