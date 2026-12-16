@@ -51,12 +51,12 @@ router.put('/me', async (req, res) => {
          (user_id, phone, designation, office_room, education, research_interests, office_hours, updated_at)
        values ($1,$2,$3,$4,$5,$6,$7,now())
        on conflict (user_id) do update set
-         phone = coalesce($2, teacher_profiles.phone),
-         designation = coalesce($3, teacher_profiles.designation),
-         office_room = coalesce($4, teacher_profiles.office_room),
-         education = coalesce($5, teacher_profiles.education),
-         research_interests = coalesce($6, teacher_profiles.research_interests),
-         office_hours = coalesce($7, teacher_profiles.office_hours),
+         phone = $2,
+         designation = $3,
+         office_room = $4,
+         education = $5,
+         research_interests = $6,
+         office_hours = $7,
          updated_at = now()`,
       [req.user.id, phone ?? null, designation ?? null, officeRoom ?? null, education ?? null, research ?? null, officeHours ?? null]
     );
