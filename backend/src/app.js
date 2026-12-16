@@ -18,6 +18,9 @@ app.get('/health', (req, res) => {
 // Authentication
 app.use('/api/auth', require('./routes/auth'));
 
+// Student clubs are readable by verified users; only admins can manage them.
+app.use('/api/clubs', requireAuth, require('./routes/clubs'));
+
 // Authenticated academic calendar; only admins can manage events.
 app.use('/api/calendar', requireAuth, require('./routes/calendar'));
 
