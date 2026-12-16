@@ -21,6 +21,9 @@ app.use('/api/auth', require('./routes/auth'));
 // Student clubs are readable by verified users; only admins can manage them.
 app.use('/api/clubs', requireAuth, require('./routes/clubs'));
 
+// Authenticated question bank; uploads stay pending until reviewed.
+app.use('/api/question-bank', requireAuth, require('./routes/question-bank'));
+
 // Authenticated academic calendar; only admins can manage events.
 app.use('/api/calendar', requireAuth, require('./routes/calendar'));
 
