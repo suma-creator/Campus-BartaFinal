@@ -6,7 +6,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
 import 'screens/change_password_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/language_selection_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/api_client.dart';
 import 'services/app_localizations.dart';
@@ -51,10 +50,18 @@ class CampusBartaApp extends StatefulWidget {
 
 class _CampusBartaAppState extends State<CampusBartaApp> {
   StreamSubscription<AuthState>? _authSubscription;
+  late Future<AppUser?> _initialUser;
+
+  Future<AppUser?> _loadInitialUser() async {
+    final userFuture = AuthService.savedUser();
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    return userFuture;
+  }
 
   @override
   void initState() {
     super.initState();
+    _initialUser = _loadInitialUser();
     // Supabase Flutter processes invitation deep links and emits signedIn.
     // Rebuild the app so the restored invited profile opens password setup.
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
@@ -99,10 +106,8 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              home: languageController.locale == null
-                  ? const LanguageSelectionScreen(isFirstLaunch: true)
-                  : FutureBuilder<AppUser?>(
-                      future: AuthService.savedUser(),
+              home: FutureBuilder<AppUser?>(
+                      future: _initialUser,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
                           return const Scaffold(
