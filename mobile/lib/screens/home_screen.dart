@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../services/api_client.dart';
 import '../services/routine_service.dart';
 import '../services/app_localizations.dart';
 import '../services/language_controller.dart';
@@ -440,6 +441,22 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       onTap: () {
                         Navigator.pop(context);
                         _openNotices();
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.shield_outlined),
+                      title: const Text('Moderation'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: const Text('Audit Log'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAuditLogScreen()));
                       },
                     ),
                     ListTile(
