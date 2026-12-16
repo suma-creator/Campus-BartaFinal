@@ -75,7 +75,7 @@ class ApiClient {
     } catch (error) {
       if (error is ApiException) rethrow;
       throw ApiException(
-        'Cannot upload the Excel file. Check your internet connection and try again.',
+        'Cannot upload the file. Check your internet connection and try again.',
       );
     }
   }
