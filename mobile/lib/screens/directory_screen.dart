@@ -63,9 +63,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     final email = TextEditingController(text: faculty?.email ?? '');
     final phone = TextEditingController(text: faculty?.phone ?? '');
     final room = TextEditingController(text: faculty?.room ?? '');
-    String? departmentId = faculty == null
-        ? (_selectedDept ?? (_departments.isNotEmpty ? _departments.first.id : null))
-        : _departments.where((d) => d.name == faculty.departmentName).firstOrNull?.id;
+    String? departmentId = _selectedDept ??
+        (_departments.isNotEmpty ? _departments.first.id : null);
+    if (faculty != null) {
+      for (final department in _departments) {
+        if (department.name == faculty.departmentName) {
+          departmentId = department.id;
+          break;
+        }
+      }
+    }
 
     final formKey = GlobalKey<FormState>();
     bool saving = false;
