@@ -92,6 +92,7 @@ router.get('/representatives', requireRole('admin'), async (req, res) => {
             r.is_active,r.created_at
        from cr_representatives r join users u on u.id=r.user_id
        left join departments d on d.id=u.department_id
+      where r.is_active=true
       order by u.batch,u.section,u.name`
   );
   res.json({ representatives: rows });
