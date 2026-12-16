@@ -797,4 +797,70 @@ router.post('/users/teachers', async (req, res) => {
   res.status(201).json({ ok: true, user });
 });
 
+
+/** Admin overview: actionable queue counts for the dashboard. */
+router.get('/needs-attention', async (req, res) => {
+  const [sheets, pendingResources, reports] = await Promise.all([
+    pool.query("select count(*)::int as count from result_sheets where status in ('submitted','correction')"),
+    pool.query("select count(*)::int as count from question_resources where status='pending'"),
+    pool.query("select count(*)::int as count from question_resource_reports")
+  ]);
+  res.json({
+    pending_results: sheets.rows[0].count,
+    pending_resources: pendingResources.rows[0].count,
+    resource_reports: reports.rows[0].count
+  });
+});
+
+/** Append-only audit history, visible only to administrators. */
+router.get('/audit-logs', async (req, res) => {
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+  const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 50, 1), 100);
+  const offset = Math.max(Number.parseInt(req.query.offset, 10) || 0, 0);
+  const { rows } = await pool.query(
+    `select l.id, l.actor_id, coalesce(u.name, u.login_id, 'System') as actor_name,
+            l.action, l.entity, l.entity_id, l.old_value, l.new_value, l.created_at
+       from audit_logs l
+       left join users u on u.id=l.actor_id
+      where ($1::text='' or l.action ilike '%'||$1||'%' or l.entity ilike '%'||$1||'%'
+             or l.entity_id ilike '%'||$1||'%' or coalesce(u.name,u.login_id,'System') ilike '%'||$1||'%')
+      order by l.created_at desc, l.id desc
+      limit $2 offset $3`,
+    [search, limit, offset]
+  );
+  res.json({ logs: rows, limit, offset });
+});
+
+/** Moderation queue combines pending uploads and community reports. */
+router.get('/moderation', async (req, res) => {
+  const [pending, reports] = await Promise.all([
+    pool.query(`select id,title,resource_type,course_code,academic_year,file_name,file_size,uploaded_by,created_at
+                  from question_resources where status='pending' order by created_at asc limit 100`),
+    pool.query(`select rp.id,rp.resource_id,rp.reason,rp.created_at,
+                       r.title,r.resource_type,r.status as resource_status,
+                       coalesce(u.name,u.login_id,'Unknown') as reporter_name
+                  from question_resource_reports rp
+                  join question_resources r on r.id=rp.resource_id
+                  left join users u on u.id=rp.reported_by
+                 order by rp.created_at asc limit 100`)
+  ]);
+  res.json({ pending_resources: pending.rows, reports: reports.rows });
+});
+
+/** Resolve a report after the administrator has reviewed it. */
+router.post('/moderation/reports/:id/dismiss', async (req, res) => {
+  const reportId = req.params.id;
+  if (!/^\\d+$/.test(reportId)) throw new ApiError(400, 'Invalid report ID');
+  await withTx(async (client) => {
+    const found = await client.query(
+      'delete from question_resource_reports where id=$1 returning id,resource_id,reason,reported_by',
+      [reportId]
+    );
+    if (!found.rows[0]) throw new ApiError(404, 'Report not found');
+    await audit(client, req.user.id, 'question_resource.report.dismiss', 'question_resource_report',
+      reportId, found.rows[0], { dismissed: true });
+  });
+  res.json({ ok: true });
+});
+
 module.exports = router;
