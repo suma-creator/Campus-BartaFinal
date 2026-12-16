@@ -6,7 +6,7 @@ const { ApiError } = require('../errors');
 const { requireRole } = require('../auth');
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1 } });
 const types = ['question_paper','lecture_note','slide','lab_manual','assignment','reference'];
 const clean = (v,n=200) => typeof v === 'string' ? v.trim().slice(0,n) : '';
 const isUuid = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(v));
@@ -48,10 +48,10 @@ router.post('/', upload.single('file'), async(req,res)=>{
  const data=req.file?.buffer||null, hash=data?crypto.createHash('sha256').update(data).digest('hex'):null;
  if(hash){const dup=await pool.query('select id,title from question_resources where sha256=$1 and status <> $2 limit 1',[hash,'rejected']);if(dup.rows.length)throw new ApiError(409,'Duplicate file already exists. Please check the existing resource.');}
  const {rows}=await pool.query(
-  `insert into question_resources(title,description,resource_type,department_id,semester,course_code,course_title,academic_year,exam_type,file_name,mime_type,file_size,file_data,external_url,sha256,uploaded_by,permission_confirmed)
-   values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true)
+  `insert into question_resources(title,description,resource_type,department_id,semester,course_code,course_title,academic_year,exam_type,file_name,mime_type,file_size,file_data,external_url,sha256,uploaded_by,permission_confirmed,status,reviewed_by,reviewed_at)
+   values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true,$17,$18,case when $17='approved' then now() else null end)
    returning id,title,status,created_at`,
-  [title,clean(req.body.description,3000)||null,resourceType,isUuid(req.body.department_id)?req.body.department_id:null,Number(req.body.semester)||null,clean(req.body.course_code,30)||null,clean(req.body.course_title,200)||null,Number(req.body.academic_year)||null,clean(req.body.exam_type,50)||null,req.file?.originalname||null,mimeType||null,req.file?.size||null,data,req.file?null:externalUrl,hash,req.user.id]);
+  [title,clean(req.body.description,3000)||null,resourceType,isUuid(req.body.department_id)?req.body.department_id:null,Number(req.body.semester)||null,clean(req.body.course_code,30)||null,clean(req.body.course_title,200)||null,Number(req.body.academic_year)||null,clean(req.body.exam_type,50)||null,req.file?.originalname||null,mimeType||null,req.file?.size||null,data,req.file?null:externalUrl,hash,req.user.id,req.user.role==='admin'?'approved':'pending',req.user.role==='admin'?req.user.id:null]);
  res.status(201).json({resource:rows[0]});
 });
 
