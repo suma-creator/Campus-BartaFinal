@@ -14,6 +14,7 @@ import 'services/auth_service.dart';
 import 'services/language_controller.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
+import 'widgets/app_logo.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -105,7 +106,18 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
                           return const Scaffold(
-                            body: Center(child: CircularProgressIndicator()),
+                            body: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AppLogo(size: 112),
+                                  SizedBox(height: 20),
+                                  Text('CAMPUS BARTA', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                                  SizedBox(height: 18),
+                                  CircularProgressIndicator(),
+                                ],
+                              ),
+                            ),
                           );
                         }
 
