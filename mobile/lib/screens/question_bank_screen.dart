@@ -15,7 +15,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen>{
  bool get reviewer=>widget.role=='admin'||widget.role=='teacher';
  @override void initState(){super.initState();load();}
  @override void dispose(){search.dispose();super.dispose();}
- Future<void> load()async{setState(()=>loading=true);try{final q=Uri(queryParameters:{'search':search.text.trim(),'type':type}).query;final d=await ApiClient.get('/question-bank?$q');final a=(d is Map?d['resources']:null) as List???[];if(mounted)setState(()=>items=a.map((e)=>Map<String,dynamic>.from(e)).toList());error=null;}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
+ Future<void> load()async{setState(()=>loading=true);try{final q=Uri(queryParameters:{'search':search.text.trim(),'type':type}).query;final d=await ApiClient.get('/question-bank?$q');final a=(d is Map?d['resources']:null) as List? ?? [];if(mounted)setState(()=>items=a.map((e)=>Map<String,dynamic>.from(e)).toList());error=null;}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
  Future<void> upload()async{
   final title=TextEditingController(),course=TextEditingController(),year=TextEditingController(text:'${DateTime.now().year}'),sem=TextEditingController();String kind='question_paper';PlatformFile? file;bool permitted=false;
   final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,sd)=>AlertDialog(title:const Text('Upload study resource'),content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
