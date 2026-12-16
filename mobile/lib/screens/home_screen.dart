@@ -963,20 +963,6 @@ class _StudentDashboardState extends State<_StudentDashboard> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
           children: [
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0x1FE8A835),
-                  child: Icon(Icons.contacts_outlined, color: AppColors.charcoal),
-                ),
-                title: Text(_tr(context, 'University Directory'),
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(_tr(context, 'Find faculty members and department contacts')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: _openDirectory,
-              ),
-            ),
-            const SizedBox(height: 12),
             Text(
               "Today's classes",
               style: theme.textTheme.titleLarge?.copyWith(
