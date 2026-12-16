@@ -10,6 +10,15 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 
 const types = ['question_paper','lecture_note','slide','lab_manual','assignment','reference'];
 const clean = (v,n=200) => typeof v === 'string' ? v.trim().slice(0,n) : '';
 const isUuid = v => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(v));
+const detectedMime = file => {
+ if (!file?.buffer?.length) return null;
+ const b = file.buffer, name = String(file.originalname || '').toLowerCase();
+ if (b.subarray(0,5).toString('ascii') === '%PDF-') return name.endsWith('.pdf') ? 'application/pdf' : null;
+ if (b.length >= 3 && b[0]===0xff && b[1]===0xd8 && b[2]===0xff) return /\\.jpe?g$/.test(name) ? 'image/jpeg' : null;
+ if (b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return name.endsWith('.png') ? 'image/png' : null;
+ if (b.subarray(0,4).toString('ascii')==='RIFF' && b.subarray(8,12).toString('ascii')==='WEBP') return name.endsWith('.webp') ? 'image/webp' : null;
+ return null;
+};
 
 router.get('/', async (req,res) => {
  const admin=req.user.role==='admin', teacher=req.user.role==='teacher';
@@ -31,14 +40,16 @@ router.post('/', upload.single('file'), async(req,res)=>{
  const permission=req.body.permission_confirmed==='true';
  if(title.length<3 || !types.includes(resourceType) || !permission) throw new ApiError(400,'Title, resource type and sharing permission confirmation are required');
  if(!req.file && !/^https?:\/\//i.test(externalUrl)) throw new ApiError(400,'Upload a PDF/image or provide a valid reference link');
- if(req.file && !['application/pdf','image/jpeg','image/png','image/webp'].includes(req.file.mimetype)) throw new ApiError(400,'Only PDF, JPG, PNG and WEBP files are allowed');
+ const mimeType = req.file ? detectedMime(req.file) : null;
+ if(req.file && !mimeType) throw new ApiError(400,'File content does not match a supported PDF, JPG, PNG or WEBP file. Please choose the original file.');
+
  const data=req.file?.buffer||null, hash=data?crypto.createHash('sha256').update(data).digest('hex'):null;
  if(hash){const dup=await pool.query('select id,title from question_resources where sha256=$1 and status <> $2 limit 1',[hash,'rejected']);if(dup.rows.length)throw new ApiError(409,'Duplicate file already exists. Please check the existing resource.');}
  const {rows}=await pool.query(
   `insert into question_resources(title,description,resource_type,department_id,semester,course_code,course_title,academic_year,exam_type,file_name,mime_type,file_size,file_data,external_url,sha256,uploaded_by,permission_confirmed)
    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,true)
    returning id,title,status,created_at`,
-  [title,clean(req.body.description,3000)||null,resourceType,isUuid(req.body.department_id)?req.body.department_id:null,Number(req.body.semester)||null,clean(req.body.course_code,30)||null,clean(req.body.course_title,200)||null,Number(req.body.academic_year)||null,clean(req.body.exam_type,50)||null,req.file?.originalname||null,req.file?.mimetype||null,req.file?.size||null,data,req.file?null:externalUrl,hash,req.user.id]);
+  [title,clean(req.body.description,3000)||null,resourceType,isUuid(req.body.department_id)?req.body.department_id:null,Number(req.body.semester)||null,clean(req.body.course_code,30)||null,clean(req.body.course_title,200)||null,Number(req.body.academic_year)||null,clean(req.body.exam_type,50)||null,req.file?.originalname||null,mimeType||null,req.file?.size||null,data,req.file?null:externalUrl,hash,req.user.id]);
  res.status(201).json({resource:rows[0]});
 });
 
