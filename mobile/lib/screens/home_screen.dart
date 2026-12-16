@@ -226,6 +226,36 @@ class _AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<_AdminDashboard> {
   int _selectedTab = 0;
+  Map<String, int> _attention = {};
+  bool _attentionLoading = true;
+  String? _attentionError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAttention();
+  }
+
+  Future<void> _loadAttention() async {
+    try {
+      final response = await ApiClient.get('/admin/needs-attention');
+      if (!mounted || response is! Map) return;
+      setState(() {
+        _attention = {
+          'pending_results': int.tryParse(response['pending_results'].toString()) ?? 0,
+          'pending_resources': int.tryParse(response['pending_resources'].toString()) ?? 0,
+          'resource_reports': int.tryParse(response['resource_reports'].toString()) ?? 0,
+        };
+        _attentionLoading = false;
+        _attentionError = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() {
+        _attentionLoading = false;
+        _attentionError = error.toString();
+      });
+    }
+  }
 
   static const List<_Feature> _adminFeatures = [
     _Feature('Users', Icons.people_alt_outlined),
@@ -472,15 +502,15 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             const SizedBox(height: 18),
             Row(
               children: [
-                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Pending results'), icon: Icons.pending_actions_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_results'] ?? 0).toString(), label: _tr(context, 'Pending results'), icon: Icons.pending_actions_outlined)),
                 SizedBox(width: 10),
-                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Approvals'), icon: Icons.approval_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_resources'] ?? 0).toString(), label: _tr(context, 'Approvals'), icon: Icons.approval_outlined)),
                 SizedBox(width: 10),
-                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Reports'), icon: Icons.bar_chart_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['resource_reports'] ?? 0).toString(), label: _tr(context, 'Reports'), icon: Icons.bar_chart_outlined)),
               ],
             ),
             const SizedBox(height: 22),
-            _SectionHeading(title: _tr(context, 'Manage'), trailing: '8 modules'),
+            _SectionHeading(title: _tr(context, 'Manage'), trailing: '${_adminFeatures.length} modules'),
             const SizedBox(height: 12),
             GridView.builder(
               itemCount: _adminFeatures.length,
@@ -536,24 +566,35 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             _SectionHeading(title: _tr(context, 'Needs attention'), trailing: 'Live queue'),
             const SizedBox(height: 10),
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    Icon(Icons.inbox_outlined, size: 34, color: AppColors.gray.withOpacity(.8)),
-                    const SizedBox(height: 9),
-                    Text(
-                      'No pending items to display',
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _tr(context, 'Pending results and correction requests will appear here when the admin API is connected.'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray),
-                    ),
-                  ],
-                ),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.fact_check_outlined),
+                    title: const Text('Pending results / corrections'),
+                    trailing: Text((_attention['pending_results'] ?? 0).toString(), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen())),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.menu_book_outlined),
+                    title: const Text('Question Bank approvals'),
+                    trailing: Text((_attention['pending_resources'] ?? 0).toString(), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.flag_outlined),
+                    title: const Text('Reported resources'),
+                    trailing: Text((_attention['resource_reports'] ?? 0).toString(), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())),
+                  ),
+                  if (_attentionError != null)
+                    Padding(padding: const EdgeInsets.all(12), child: Text(_attentionError!, style: TextStyle(color: theme.colorScheme.error))),
+                  Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                    onPressed: () { _loadAttention(); Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())); },
+                    icon: const Icon(Icons.refresh), label: const Text('Refresh / Open queue'),
+                  )),
+                ],
               ),
             ),
             const SizedBox(height: 14),
