@@ -14,7 +14,7 @@ router.get('/', async (req, res) => {
     : { rowCount: 0 };
   const { rows } = await pool.query(
     `select a.id,a.title,a.body,a.status,a.created_at,a.updated_at,
-            u.id as author_id,u.name as author_name,u.batch,u.section
+            u.id as author_id,u.name as author_name,u.batch,u.section,(a.created_by=$4) as can_edit
        from cr_announcements a join users u on u.id=a.created_by
       where (
         $1::boolean
@@ -40,9 +40,24 @@ router.post('/', requireRole('student'), async (req, res) => {
   if (!rep.rowCount) throw new ApiError(403, 'Only an appointed CR representative can submit announcements');
   const { rows } = await pool.query(
     'insert into cr_announcements(created_by,title,body,status) values($1,$2,$3,$4) returning id,title,body,status,created_at',
-    [req.user.id, title, body, 'pending']
+    [req.user.id, title, body, 'published']
   );
   res.status(201).json({ announcement: rows[0] });
+});
+
+router.put('/:id', requireRole('student'), async (req, res) => {
+  if (!isUuid(req.params.id)) throw new ApiError(400, 'Invalid announcement ID');
+  const { title, body } = parseCrAnnouncement(req.body || {});
+  const rep = await pool.query('select 1 from cr_representatives where user_id=$1 and is_active=true', [req.user.id]);
+  if (!rep.rowCount) throw new ApiError(403, 'Only an appointed CR representative can edit class updates');
+  const { rows } = await pool.query(
+    `update cr_announcements set title=$1,body=$2,updated_at=now()
+      where id=$3 and created_by=$4 and status='published'
+      returning id,title,body,status,created_at,updated_at`,
+    [title, body, req.params.id, req.user.id]
+  );
+  if (!rows.length) throw new ApiError(404, 'Class update not found or cannot be edited');
+  res.json({ announcement: rows[0] });
 });
 
 router.put('/:id/review', requireRole('admin'), async (req, res) => {
@@ -63,7 +78,7 @@ router.delete('/:id', async (req, res) => {
   const admin = req.user.role === 'admin';
   const { rows } = await pool.query(
     `delete from cr_announcements
-      where id=$1 and ($2::boolean or (created_by=$3 and status='pending'))
+      where id=$1 and ($2::boolean or (created_by=$3 and status='published' and exists (select 1 from cr_representatives r where r.user_id=$3 and r.is_active=true)))
       returning id`,
     [req.params.id, admin, req.user.id]
   );
