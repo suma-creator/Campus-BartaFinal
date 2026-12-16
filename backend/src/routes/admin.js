@@ -611,7 +611,7 @@ router.get('/users', async (req, res) => {
             deleted_at, deleted_by, created_at
        from users
       where role in ('student', 'teacher')
-        and ($1::text is null or role=$1)
+        and ($1::user_role is null or role=$1::user_role)
         and ($2::boolean or deleted_at is null)
       order by role, name, login_id`,
     [role || null, includeDeleted]
