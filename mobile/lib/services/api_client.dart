@@ -64,7 +64,7 @@ class ApiClient {
 
     try {
       final streamed = await request.send().timeout(
-        const Duration(seconds: 60),
+        const Duration(seconds: 180),
       );
       final response = await http.Response.fromStream(streamed);
       final data = _decode(response);
