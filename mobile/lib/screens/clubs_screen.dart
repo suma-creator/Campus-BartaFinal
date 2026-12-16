@@ -78,7 +78,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
     final description = TextEditingController(text: existing?['description']?.toString() ?? '');
     final location = TextEditingController(text: existing?['location']?.toString() ?? '');
     DateTime? date = DateTime.tryParse(existing?['event_date']?.toString() ?? '')?.toLocal();
-    TimeOfDay? time = date == null ? null : TimeOfDay.fromDateTime(date!);
+    TimeOfDay? time = date == null ? null : TimeOfDay.fromDateTime(date);
     bool published = existing?['is_published'] != false;
     final save = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
