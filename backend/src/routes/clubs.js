@@ -21,7 +21,7 @@ router.get('/', async (req, res) => {
   const admin = req.user.role === 'admin';
   const { rows } = await pool.query(
     `select c.*,
-       coalesce((select json_agg(json_build_object('id',e.id,'title',e.title,'description',e.description,'event_date',e.event_date,'location',e.location) order by e.event_date)
+       coalesce((select json_agg(json_build_object('id',e.id,'title',e.title,'description',e.description,'event_date',e.event_date,'location',e.location,'is_published',e.is_published) order by e.event_date asc nulls last)
          from student_club_events e where e.club_id=c.id and (e.is_published=true or $1::boolean)), '[]'::json) as events,
        exists(select 1 from student_club_memberships m where m.club_id=c.id and m.user_id=$2 and m.status='active') as is_member,
        (select count(*)::int from student_club_memberships m where m.club_id=c.id and m.status='active') as member_count
