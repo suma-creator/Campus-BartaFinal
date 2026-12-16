@@ -31,8 +31,6 @@ class _ClubsScreenState extends State<ClubsScreen> {
   Future<void> _edit([Map<String,dynamic>? club]) async {
     final name = TextEditingController(text: club?['name']?.toString() ?? '');
     final category = TextEditingController(text: club?['category']?.toString() ?? 'Other');
-    final advisor = TextEditingController(text: club?['faculty_advisor']?.toString() ?? '');
-    final president = TextEditingController(text: club?['president']?.toString() ?? '');
     final description = TextEditingController(text: club?['description']?.toString() ?? '');
     final mission = TextEditingController(text: club?['mission']?.toString() ?? '');
     final email = TextEditingController(text: club?['contact_email']?.toString() ?? '');
@@ -42,20 +40,20 @@ class _ClubsScreenState extends State<ClubsScreen> {
     final save = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx,setDialog) => AlertDialog(
       title: Text(club == null ? 'Add Club' : 'Edit Club'),
       content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final item in <(String,TextEditingController)>[('Club name',name),('Category',category),('Faculty advisor',advisor),('President',president),('Description',description),('Mission',mission),('Contact email',email),('Contact phone',phone),('How to join',howToJoin)])
+        for (final item in <(String,TextEditingController)>[('Club name',name),('Category',category),('Description',description),('Mission',mission),('Contact email',email),('Contact phone',phone),('How to join',howToJoin)])
           Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(controller:item.$2, maxLines: item.$1 == 'Description' || item.$1 == 'Mission' ? 3 : 1, decoration: InputDecoration(labelText:item.$1,border:const OutlineInputBorder()))),
         SwitchListTile(value:published,onChanged:(v)=>setDialog(()=>published=v),title:const Text('Publish to students and teachers')),
       ]))),
       actions: [TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))],
     )));
     if (save == true) {
-      final data = {'name':name.text.trim(),'category':category.text.trim(),'faculty_advisor':advisor.text.trim(),'president':president.text.trim(),'description':description.text.trim(),'mission':mission.text.trim(),'contact_email':email.text.trim(),'contact_phone':phone.text.trim(),'how_to_join':howToJoin.text.trim(),'is_published':published};
+      final data = {'name':name.text.trim(),'category':category.text.trim(),'description':description.text.trim(),'mission':mission.text.trim(),'contact_email':email.text.trim(),'contact_phone':phone.text.trim(),'how_to_join':howToJoin.text.trim(),'is_published':published};
       try {
         if (club == null) { await ApiClient.post('/clubs',body:data); } else { await ApiClient.put('/clubs/${club['id']}',body:data); }
         await _load();
       } catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString()))); }
     }
-    name.dispose();category.dispose();advisor.dispose();president.dispose();description.dispose();mission.dispose();email.dispose();phone.dispose();howToJoin.dispose();
+    name.dispose();category.dispose();description.dispose();mission.dispose();email.dispose();phone.dispose();howToJoin.dispose();
   }
 
   Future<void> _toggleMembership(Map<String,dynamic> club) async {
@@ -75,15 +73,16 @@ class _ClubsScreenState extends State<ClubsScreen> {
     }
   }
 
-  Future<void> _addEvent(Map<String,dynamic> club) async {
-    final title = TextEditingController();
-    final description = TextEditingController();
-    final location = TextEditingController();
-    DateTime? date;
-    bool published = true;
+  Future<void> _addEvent(Map<String,dynamic> club, [Map<String,dynamic>? existing]) async {
+    final title = TextEditingController(text: existing?['title']?.toString() ?? '');
+    final description = TextEditingController(text: existing?['description']?.toString() ?? '');
+    final location = TextEditingController(text: existing?['location']?.toString() ?? '');
+    DateTime? date = DateTime.tryParse(existing?['event_date']?.toString() ?? '')?.toLocal();
+    TimeOfDay? time = date == null ? null : TimeOfDay.fromDateTime(date!);
+    bool published = existing?['is_published'] != false;
     final save = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
-        title: Text('Add event • ${club['name']}'),
+        title: Text('${existing == null ? 'Add' : 'Edit'} event • ${club['name']}'),
         content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: title, decoration: const InputDecoration(labelText: 'Event title *')),
           TextField(controller: description, maxLines: 3, decoration: const InputDecoration(labelText: 'Description')),
@@ -96,6 +95,14 @@ class _ClubsScreenState extends State<ClubsScreen> {
             },
             icon: const Icon(Icons.calendar_month),
             label: Text(date == null ? 'Choose event date' : '${date!.day}/${date!.month}/${date!.year}'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await showTimePicker(context: ctx, initialTime: time ?? TimeOfDay.now());
+              if (picked != null) setDialog(() => time = picked);
+            },
+            icon: const Icon(Icons.access_time),
+            label: Text(time == null ? 'Choose event time' : time!.format(ctx)),
           ),
           SwitchListTile(value: published, onChanged: (v) => setDialog(() => published = v), title: const Text('Publish event')),
         ]))),
@@ -110,13 +117,19 @@ class _ClubsScreenState extends State<ClubsScreen> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Event title is required.')));
       } else {
         try {
-          await ApiClient.post('/clubs/${club['id']}/events', body: {
+          final eventDate = date == null ? null : DateTime(date!.year,date!.month,date!.day,time?.hour ?? 0,time?.minute ?? 0).toUtc().toIso8601String();
+          final payload = {
             'title': title.text.trim(),
             'description': description.text.trim(),
             'location': location.text.trim(),
-            'event_date': date?.toUtc().toIso8601String(),
+            'event_date': eventDate,
             'is_published': published,
-          });
+          };
+          if (existing == null) {
+            await ApiClient.post('/clubs/${club['id']}/events', body: payload);
+          } else {
+            await ApiClient.put('/clubs/${club['id']}/events/${existing['id']}', body: payload);
+          }
           await _load();
         } catch (e) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -153,8 +166,25 @@ class _ClubsScreenState extends State<ClubsScreen> {
             if(!_admin) OutlinedButton.icon(onPressed:()=>_toggleMembership(c),icon:Icon(c['is_member']==true?Icons.logout:Icons.group_add),label:Text(c['is_member']==true?'Leave club':'Join club')),
             if(_admin) FilledButton.tonalIcon(onPressed:()=>_addEvent(c),icon:const Icon(Icons.event_available),label:const Text('Add event')),
           ])),
-          const Divider(),Text('Faculty Advisor: ${c['faculty_advisor']?.toString().isNotEmpty == true ? c['faculty_advisor'] : 'Not assigned'}'),Text('President: ${c['president']?.toString().isNotEmpty == true ? c['president'] : 'Not assigned'}'),
-          if(events.isNotEmpty) ...[const SizedBox(height:8),Text('Upcoming events',style:Theme.of(context).textTheme.titleSmall),for(final e in events) ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(e['title']?.toString() ?? ''),subtitle:Text(e['event_date']?.toString() ?? 'Date not set'))]
+          const Divider(),
+          if(events.isNotEmpty) ...[
+            const SizedBox(height:12),
+            Row(children:[Icon(Icons.event_available,color:Theme.of(context).colorScheme.primary),const SizedBox(width:8),Text('Upcoming events',style:Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight:FontWeight.bold))]),
+            const SizedBox(height:8),
+            for(final e in events) Container(
+              width:double.infinity,margin:const EdgeInsets.only(bottom:8),padding:const EdgeInsets.all(12),
+              decoration:BoxDecoration(color:Theme.of(context).colorScheme.secondaryContainer.withValues(alpha:.45),borderRadius:BorderRadius.circular(14),border:Border.all(color:Theme.of(context).colorScheme.outlineVariant)),
+              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Row(children:[Expanded(child:Text(e['title']?.toString()??'',style:const TextStyle(fontWeight:FontWeight.bold))),if(_admin)PopupMenuButton<String>(onSelected:(v)async{if(v=='edit')await _addEvent(c,Map<String,dynamic>.from(e));if(v=='delete'){await ApiClient.delete('/clubs/${c['id']}/events/${e['id']}');await _load();}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Edit event')),PopupMenuItem(value:'delete',child:Text('Delete event'))])]),
+                if((e['description']??'').toString().isNotEmpty)Text(e['description'].toString()),
+                const SizedBox(height:6),
+                Wrap(spacing:12,runSpacing:4,children:[
+                  Text(e['event_date']==null?'Date not set':DateTime.parse(e['event_date'].toString()).toLocal().toString().substring(0,16),style:Theme.of(context).textTheme.bodySmall),
+                  if((e['location']??'').toString().isNotEmpty)Text(e['location'].toString(),style:Theme.of(context).textTheme.bodySmall),
+                ]),
+              ]),
+            )
+          ]
         ])));
       })),
   );
