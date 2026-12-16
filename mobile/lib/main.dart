@@ -70,7 +70,9 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
         if (state.event == AuthChangeEvent.signedIn ||
             state.event == AuthChangeEvent.initialSession ||
             state.event == AuthChangeEvent.passwordRecovery) {
-          setState(() {});
+          setState(() {
+            _initialUser = AuthService.savedUser();
+          });
         }
       },
     );
