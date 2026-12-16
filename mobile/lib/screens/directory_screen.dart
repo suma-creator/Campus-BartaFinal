@@ -128,32 +128,30 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   if (!formKey.currentState!.validate()) return;
                   setDialogState(() => saving = true);
                   try {
-                    final data = {
-                      'name': name.text.trim(),
-                      'designation': designation.text.trim(),
-                      'departmentId': departmentId!,
-                      'email': email.text.trim().isEmpty ? null : email.text.trim(),
-                      'phone': phone.text.trim().isEmpty ? null : phone.text.trim(),
-                      'room': room.text.trim().isEmpty ? null : room.text.trim(),
-                    };
+                    final facultyName = name.text.trim();
+                    final facultyDesignation = designation.text.trim();
+                    final facultyEmail = email.text.trim().isEmpty ? null : email.text.trim();
+                    final facultyPhone = phone.text.trim().isEmpty ? null : phone.text.trim();
+                    final facultyRoom = room.text.trim().isEmpty ? null : room.text.trim();
+                    final facultyDepartmentId = departmentId!;
                     if (faculty == null) {
                       await DirectoryService.createFaculty(
-                        name: data['name'] as String,
-                        designation: data['designation'] as String,
-                        departmentId: data['departmentId'] as String,
-                        email: data['email'] as String?,
-                        phone: data['phone'] as String?,
-                        room: data['room'] as String?,
+                        name: facultyName,
+                        designation: facultyDesignation,
+                        departmentId: facultyDepartmentId,
+                        email: facultyEmail,
+                        phone: facultyPhone,
+                        room: facultyRoom,
                       );
                     } else {
                       await DirectoryService.updateFaculty(
                         id: faculty.id,
-                        name: data['name'] as String,
-                        designation: data['designation'] as String,
-                        departmentId: data['departmentId'] as String,
-                        email: data['email'] as String?,
-                        phone: data['phone'] as String?,
-                        room: data['room'] as String?,
+                        name: facultyName,
+                        designation: facultyDesignation,
+                        departmentId: facultyDepartmentId,
+                        email: facultyEmail,
+                        phone: facultyPhone,
+                        room: facultyRoom,
                       );
                     }
                     if (!dialogContext.mounted) return;
