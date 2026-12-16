@@ -1309,6 +1309,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               onTap: () { Navigator.pop(sheetContext); _openCrAnnouncements(); },
             ),
             ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('Question Bank'),
+              onTap: () { Navigator.pop(sheetContext); Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'teacher'))); },
+            ),
+            ListTile(
               leading: const Icon(Icons.contacts_outlined),
               title: Text(_tr(context, 'Directory')),
               onTap: () {
