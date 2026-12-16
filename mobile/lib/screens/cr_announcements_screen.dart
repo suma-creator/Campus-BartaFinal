@@ -195,15 +195,26 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
   }
 
   Future<void> _removeRep(CrRepresentative rep) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Remove CR appointment?')),
+        content: Text('${rep.name} will immediately lose CR posting permission.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove CR'))),
+        ],
+      ),
+    );
+    if (yes != true) return;
     try {
       await CrAnnouncementsService.removeRepresentative(rep.id);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${rep.name} is no longer a CR.')),
+      );
       await _load();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
 
