@@ -21,6 +21,9 @@ import 'settings_screen.dart';
 import 'notice_board_screen.dart';
 import 'class_routine_screen.dart';
 import 'academic_calendar_screen.dart';
+import 'admin_account_management_screen.dart';
+import 'admin_audit_log_screen.dart';
+import 'admin_moderation_screen.dart';
 import 'cr_announcements_screen.dart';
 import 'clubs_screen.dart';
 import 'question_bank_screen.dart';
@@ -237,6 +240,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     _Feature('Clubs', Icons.groups_outlined),
     _Feature('Question Bank', Icons.menu_book_outlined),
     _Feature('Moderation', Icons.shield_outlined),
+    _Feature('Audit Log', Icons.history),
   ];
 
   void _openNotices() {
@@ -495,6 +499,12 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                   onTap: () {
                     if (feature.label == 'Results') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen()));
+                    } else if (feature.label == 'Roles') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAccountManagementScreen()));
+                    } else if (feature.label == 'Moderation') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen()));
+                    } else if (feature.label == 'Audit Log') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAuditLogScreen()));
                     } else if (feature.label == 'Users') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminUsersScreen()));
                     } else if (feature.label == 'Courses') {
@@ -556,7 +566,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                 title: Text(_tr(context, 'Audit log')),
                 subtitle: Text(_tr(context, 'Track who changed academic records')),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showModuleMessage('Audit log'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAuditLogScreen())),
               ),
             ),
           ],
@@ -568,6 +578,12 @@ class _AdminDashboardState extends State<_AdminDashboard> {
           setState(() => _selectedTab = index);
           if (index == 2) {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen()));
+          } else if (index == 4) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen()));
+          } else if (index == 1) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAccountManagementScreen()));
+          } else if (index == 3) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'admin')));
           } else if (index != 0) {
             const tabs = ['Home', 'Users', 'Results', 'Content', 'More'];
             _showModuleMessage(tabs[index]);
