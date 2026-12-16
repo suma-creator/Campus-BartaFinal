@@ -187,7 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Text(initials, style: const TextStyle(color: AppColors.charcoal, fontSize: 25, fontWeight: FontWeight.w900)),
               ),
               const SizedBox(height: 12),
-              Text(widget.user.name, textAlign: TextAlign.center,
+              Text(displayName, textAlign: TextAlign.center,
                   style: theme.textTheme.titleLarge?.copyWith(color: AppColors.white, fontWeight: FontWeight.w800)),
               const SizedBox(height: 5),
               Text(widget.user.email, textAlign: TextAlign.center,
