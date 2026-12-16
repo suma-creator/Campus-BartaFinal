@@ -14,7 +14,7 @@ const detectedMime = file => {
  if (!file?.buffer?.length) return null;
  const b = file.buffer, name = String(file.originalname || '').toLowerCase();
  // PDF readers permit the header to appear within the first 1024 bytes.
- const pdfHeader = b.subarray(0, Math.min(b.length, 1024)).toString('latin1').match(/%PDF-[0-9]\\.[0-9]/);
+ const pdfHeader = b.subarray(0, Math.min(b.length, 1024)).toString('latin1').match(/%PDF-[0-9]\.[0-9]/);
  if (pdfHeader) return name.endsWith('.pdf') ? 'application/pdf' : null;
  if (b.length >= 3 && b[0]===0xff && b[1]===0xd8 && b[2]===0xff) return /\.jpe?g$/.test(name) ? 'image/jpeg' : null;
  if (b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return name.endsWith('.png') ? 'image/png' : null;
