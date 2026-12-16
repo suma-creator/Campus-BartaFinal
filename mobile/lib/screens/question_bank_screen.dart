@@ -1,0 +1,39 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import '../services/api_client.dart';
+
+class QuestionBankScreen extends StatefulWidget {
+ final String role;
+ const QuestionBankScreen({super.key,required this.role});
+ @override State<QuestionBankScreen> createState()=>_QuestionBankScreenState();
+}
+class _QuestionBankScreenState extends State<QuestionBankScreen>{
+ final search=TextEditingController(); List<Map<String,dynamic>> items=[]; bool loading=true; String type='all'; String? error;
+ bool get reviewer=>widget.role=='admin'||widget.role=='teacher';
+ @override void initState(){super.initState();load();}
+ @override void dispose(){search.dispose();super.dispose();}
+ Future<void> load()async{setState(()=>loading=true);try{final q=Uri(queryParameters:{'search':search.text.trim(),'type':type}).query;final d=await ApiClient.get('/question-bank?$q');final a=(d is Map?d['resources']:null) as List???[];if(mounted)setState(()=>items=a.map((e)=>Map<String,dynamic>.from(e)).toList());error=null;}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
+ Future<void> upload()async{
+  final title=TextEditingController(),course=TextEditingController(),year=TextEditingController(text:'${DateTime.now().year}'),sem=TextEditingController();String kind='question_paper';PlatformFile? file;bool permitted=false;
+  final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,sd)=>AlertDialog(title:const Text('Upload study resource'),content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+   TextField(controller:title,decoration:const InputDecoration(labelText:'Title *')),
+   DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'Type'),items:const [DropdownMenuItem(value:'question_paper',child:Text('Question Paper')),DropdownMenuItem(value:'lecture_note',child:Text('Lecture Note')),DropdownMenuItem(value:'slide',child:Text('Slides')),DropdownMenuItem(value:'lab_manual',child:Text('Lab Manual')),DropdownMenuItem(value:'assignment',child:Text('Assignment')),DropdownMenuItem(value:'reference',child:Text('Reference'))],onChanged:(v)=>sd(()=>kind=v??kind)),
+   TextField(controller:course,decoration:const InputDecoration(labelText:'Course code')),TextField(controller:sem,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Semester')),TextField(controller:year,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Year')),
+   OutlinedButton.icon(onPressed:()async{final p=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['pdf','jpg','jpeg','png','webp'],withData:true);if(p!=null&&p.files.isNotEmpty)sd(()=>file=p.files.first);},icon:const Icon(Icons.attach_file),label:Text(file?.name??'Choose PDF / image')),
+   CheckboxListTile(value:permitted,onChanged:(v)=>sd(()=>permitted=v??false),title:const Text('I have permission to share this file.'),controlAffinity:ListTileControlAffinity.leading,contentPadding:EdgeInsets.zero)
+  ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Submit for approval'))])));
+  if(ok==true){if(title.text.trim().length<3||file?.bytes==null||!permitted){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Title, file and permission confirmation are required.')));}else try{await ApiClient.postFile('/question-bank',bytes:file!.bytes!,filename:file!.name,fields:{'title':title.text.trim(),'resource_type':kind,'course_code':course.text.trim(),'semester':sem.text.trim(),'academic_year':year.text.trim(),'permission_confirmed':'true'});if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Submitted for teacher/admin approval.')));await load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+  title.dispose();course.dispose();sem.dispose();year.dispose();
+ }
+ Future<void> openFile(Map<String,dynamic> x)async{try{final b=await ApiClient.getBytes('/question-bank/${x['id']}/file');final d=await getApplicationDocumentsDirectory();final n=(x['file_name']??'resource.pdf').toString().replaceAll(RegExp(r'[^A-Za-z0-9._-]'),'_');final f=File('${d.path}/${x['id']}_$n');await f.writeAsBytes(b,flush:true);await OpenFilex.open(f.path);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Saved for offline access.')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+ Future<void> review(Map<String,dynamic>x,String s)async{try{await ApiClient.post('/question-bank/${x['id']}/review',body:{'status':s});await load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+ Future<void> report(Map<String,dynamic>x)async{final c=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Report resource'),content:TextField(controller:c,maxLines:3,decoration:const InputDecoration(hintText:'Reason')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Submit'))]));if(ok==true)try{await ApiClient.post('/question-bank/${x['id']}/report',body:{'reason':c.text});if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Report submitted.')));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}c.dispose();}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Question Bank'),actions:[IconButton(onPressed:upload,icon:const Icon(Icons.upload_file))]),body:Column(children:[
+  Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,onSubmitted:(_)=>load(),decoration:InputDecoration(hintText:'Search title or course code',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:load,icon:const Icon(Icons.search)),border:const OutlineInputBorder()))),
+  SizedBox(height:52,child:ListView(scrollDirection:Axis.horizontal,children:[for(final e in const [('all','All'),('question_paper','Questions'),('lecture_note','Notes'),('slide','Slides'),('lab_manual','Lab'),('assignment','Assignments'),('reference','Reference')])Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ChoiceChip(label:Text(e.$2),selected:type==e.$1,onSelected:(_){setState(()=>type=e.$1);load();}))])),
+  Expanded(child:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):RefreshIndicator(onRefresh:load,child:items.isEmpty?const ListView(children:[SizedBox(height:140),Center(child:Text('No resources found. Upload the first one.'))]):ListView.builder(itemCount:items.length,itemBuilder:(ctx,i){final x=items[i],s=x['status']?.toString()??'approved';return Card(child:ListTile(leading:const Icon(Icons.menu_book_outlined),title:Text(x['title']?.toString()??''),subtitle:Text('${x['resource_type']} • ${x['course_code']??'—'} • ${x['academic_year']??''}\nStatus: $s'),isThreeLine:true,trailing:PopupMenuButton<String>(onSelected:(v){if(v=='open')openFile(x);if(v=='report')report(x);if(v=='approve')review(x,'approved');if(v=='reject')review(x,'rejected');},itemBuilder:(_)=>[if(s=='approved')const PopupMenuItem(value:'open',child:Text('Open / Save offline')),const PopupMenuItem(value:'report',child:Text('Report')),if(reviewer&&s=='pending')const PopupMenuItem(value:'approve',child:Text('Approve')),if(reviewer&&s=='pending')const PopupMenuItem(value:'reject',child:Text('Reject'))])));})))
+ ]));
+}
