@@ -1,14 +1,14 @@
 import 'api_client.dart';
 
 class Department {
-  final int id;
+  final String id;
   final String name;
   final String code;
 
   Department({required this.id, required this.name, required this.code});
 
   factory Department.fromJson(Map<String, dynamic> j) =>
-      Department(id: j['id'], name: j['name'], code: j['code']);
+      Department(id: j['id'].toString(), name: j['name'], code: j['code']);
 }
 
 class Faculty {
@@ -58,7 +58,7 @@ class DirectoryService {
     return data.map((e) => Department.fromJson(e)).toList();
   }
 
-  static Future<List<Faculty>> faculty({int? departmentId, String? search}) async {
+  static Future<List<Faculty>> faculty({String? departmentId, String? search}) async {
     final params = <String>[];
     if (departmentId != null) params.add('department_id=$departmentId');
     if (search != null && search.isNotEmpty) {
