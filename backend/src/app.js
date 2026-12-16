@@ -34,6 +34,9 @@ app.use('/api/routine', requireAuth, require('./routes/routine'));
 app.use('/api/notices', requireAuth, require('./routes/notices'));
 app.use('/api/cr-announcements', requireAuth, require('./routes/cr-announcements'));
 
+// Authenticated university directory; administrators manage faculty records.
+app.use('/directory', requireAuth, require('./routes/directory'));
+
 // Teacher profile and assigned classes
 app.use('/api/teacher-profile', requireAuth, requireRole('teacher'), require('./routes/teacher-profile'));
 
