@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../services/routine_service.dart';
 import '../services/app_localizations.dart';
 import '../services/language_controller.dart';
 import '../theme/app_colors.dart';
@@ -690,6 +691,27 @@ class _StudentDashboard extends StatefulWidget {
 
 class _StudentDashboardState extends State<_StudentDashboard> {
   int _selectedTab = 0;
+  List<RoutineEntry> _todayRoutine = [];
+  bool _routineLoading = true;
+  String? _routineError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTodayRoutine();
+  }
+
+  Future<void> _loadTodayRoutine() async {
+    try {
+      final entries = await RoutineService.getEntries();
+      final today = DateTime.now().weekday % 7;
+      entries.removeWhere((entry) => entry.dayOfWeek != today);
+      entries.sort((a, b) => a.startsAt.compareTo(b.startsAt));
+      if (mounted) setState(() { _todayRoutine = entries; _routineLoading = false; _routineError = null; });
+    } catch (e) {
+      if (mounted) setState(() { _routineError = e.toString(); _routineLoading = false; });
+    }
+  }
 
   void _showComingSoon(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -970,48 +992,41 @@ class _StudentDashboardState extends State<_StudentDashboard> {
               ),
             ),
             const SizedBox(height: 10),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(.16),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.calendar_today_outlined,
-                        color: AppColors.charcoal,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Your class schedule',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Your classes will appear here when the routine is published.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.gray,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+            if (_routineLoading)
+              const Card(child: Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator())))
+            else if (_routineError != null)
+              Card(child: ListTile(
+                leading: const Icon(Icons.cloud_off_outlined),
+                title: const Text('Could not load today’s classes'),
+                subtitle: Text(_routineError!),
+                trailing: IconButton(onPressed: _loadTodayRoutine, icon: const Icon(Icons.refresh)),
+              ))
+            else if (_todayRoutine.isEmpty)
+              const Card(child: Padding(
+                padding: EdgeInsets.all(18),
+                child: Row(children: [
+                  Icon(Icons.event_available_outlined, color: AppColors.gray),
+                  SizedBox(width: 12),
+                  Expanded(child: Text('No classes scheduled for today.')),
+                ]),
+              ))
+            else
+              ..._todayRoutine.map((entry) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0x1FE8A835),
+                    child: Icon(Icons.menu_book_outlined, color: AppColors.charcoal),
+                  ),
+                  title: Text(entry.courseCode, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${entry.startsAt} – ${entry.endsAt}'
+                    '${(entry.teacherInitials ?? '').isEmpty ? '' : ' • ${entry.teacherInitials}'}'
+                    '${(entry.room ?? '').isEmpty ? '' : ' • Room ${entry.room}'}'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => ClassRoutineScreen(user: widget.user),
+                  )),
                 ),
-              ),
-            ),
+              )),
             const SizedBox(height: 12),
             Card(
               child: InkWell(
