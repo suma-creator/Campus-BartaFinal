@@ -18,7 +18,7 @@ router.get('/', async (req,res) => {
  const {rows}=await pool.query(
   `select id,title,description,resource_type,department_id,semester,course_code,course_title,academic_year,exam_type,file_name,mime_type,file_size,external_url,status,uploaded_by,created_at
    from question_resources
-   where (status='approved' or $1::boolean or ($2::boolean and uploaded_by=$3))
+   where (status='approved' or $1::boolean or ($2::boolean and (uploaded_by=$3 or exists (select 1 from courses c join course_assignments a on a.course_id=c.id where upper(c.code)=upper(question_resources.course_code) and a.teacher_id=$3))))
    and ($4::text='' or resource_type=$4) and ($5::int is null or semester=$5) and ($6::int is null or academic_year=$6)
    and ($7::text='' or title ilike '%'||$7||'%' or course_code ilike '%'||$7||'%' or course_title ilike '%'||$7||'%' or description ilike '%'||$7||'%')
    order by case when status='pending' then 0 else 1 end,created_at desc limit 200`,
