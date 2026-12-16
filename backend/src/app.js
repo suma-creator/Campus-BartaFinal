@@ -71,6 +71,10 @@ app.use((req, res) => {
 
 // Error handler
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (err && err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: 'File is too large. Maximum upload size is 50 MB.' });
+  }
+
   if (err instanceof ApiError) {
     console.error('API ERROR:', err.status, err.message);
     return res.status(err.status).json({
