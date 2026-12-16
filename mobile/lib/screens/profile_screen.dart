@@ -148,9 +148,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final strings = AppLocalizations.of(context);
-    final initials = widget.user.name.trim().isEmpty
+    final displayName = _name.text.trim().isEmpty ? widget.user.name : _name.text.trim();
+    final initials = displayName.trim().isEmpty
         ? 'CB'
-        : widget.user.name.trim().split(RegExp(r'\s+')).take(2).map((p) => p[0]).join().toUpperCase();
+        : displayName.trim().split(RegExp(r'\s+')).take(2).map((p) => p[0]).join().toUpperCase();
 
     return Scaffold(
       appBar: AppBar(
