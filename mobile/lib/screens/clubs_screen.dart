@@ -69,7 +69,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
     appBar: AppBar(title: const Text('Student Clubs'), actions:[if(_admin) IconButton(onPressed:()=>_edit(),icon:const Icon(Icons.add),tooltip:'Add club')]),
     body: _loading ? const Center(child:CircularProgressIndicator()) : _error != null
       ? Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(_error!,textAlign:TextAlign.center),const SizedBox(height:12),FilledButton(onPressed:_load,child:const Text('Retry'))]))
-      : RefreshIndicator(onRefresh:_load,child:_clubs.isEmpty ? const ListView(children:[SizedBox(height:160),Center(child:Text('No clubs published yet'))]) : ListView.builder(padding:const EdgeInsets.all(12),itemCount:_clubs.length,itemBuilder:(ctx,i){
+      : RefreshIndicator(onRefresh:_load,child:_clubs.isEmpty ? ListView(children:[const SizedBox(height:160),const Center(child:Text('No clubs published yet'))]) : ListView.builder(padding:const EdgeInsets.all(12),itemCount:_clubs.length,itemBuilder:(ctx,i){
         final c=_clubs[i]; final events=c['events'] as List? ?? [];
         return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Row(children:[const CircleAvatar(child:Icon(Icons.groups_outlined)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(c['name']?.toString() ?? '',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),Text(c['category']?.toString() ?? 'Other',style:Theme.of(context).textTheme.bodySmall)])),if(_admin) IconButton(onPressed:()=>_edit(c),icon:const Icon(Icons.edit_outlined)),if(_admin) IconButton(onPressed:()=>_delete(c),icon:const Icon(Icons.delete_outline))]),
