@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../services/api_client.dart';
 import '../services/app_localizations.dart';
 import '../theme/app_colors.dart';
 import 'language_selection_screen.dart';
@@ -16,6 +17,8 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _editing = false;
+  bool _loading = false;
+  bool _saving = false;
   late final TextEditingController _name;
   late final TextEditingController _email;
   late final TextEditingController _phone;
@@ -39,6 +42,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _education = TextEditingController();
     _research = TextEditingController();
     _officeHours = TextEditingController();
+    if (_isTeacher) _loadTeacherProfile();
   }
 
   @override
@@ -52,6 +56,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _research.dispose();
     _officeHours.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadTeacherProfile() async {
+    setState(() => _loading = true);
+    try {
+      final data = await ApiClient.get('/api/teacher-profile/me');
+      final profile = data is Map ? data['profile'] : null;
+      if (profile is Map && mounted) {
+        _name.text = profile['name']?.toString() ?? _name.text;
+        _phone.text = profile['phone']?.toString() ?? '';
+        _designation.text = profile['designation']?.toString() ?? '';
+        _officeRoom.text = profile['office_room']?.toString() ?? '';
+        _education.text = profile['education']?.toString() ?? '';
+        _research.text = profile['research_interests']?.toString() ?? '';
+        _officeHours.text = profile['office_hours']?.toString() ?? '';
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load teacher profile: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _saveTeacherProfile() async {
+    setState(() => _saving = true);
+    try {
+      await ApiClient.put('/api/teacher-profile/me', body: {
+        'name': _name.text.trim(),
+        'phone': _phone.text.trim(),
+        'designation': _designation.text.trim(),
+        'office_room': _officeRoom.text.trim(),
+        'education': _education.text.trim(),
+        'research_interests': _research.text.trim(),
+        'office_hours': _officeHours.text.trim(),
+      });
+      if (!mounted) return;
+      setState(() => _editing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Teacher profile updated successfully.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Profile update failed: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   String get _roleLabel => _isTeacher ? 'Teacher' : _isStudent ? 'Student' : 'Administrator';
@@ -95,32 +148,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final strings = AppLocalizations.of(context);
-    final initials = widget.user.name.trim().isEmpty
+    final displayName = _name.text.trim().isEmpty ? widget.user.name : _name.text.trim();
+    final initials = displayName.trim().isEmpty
         ? 'CB'
-        : widget.user.name.trim().split(RegExp(r'\s+')).take(2).map((p) => p[0]).join().toUpperCase();
+        : displayName.trim().split(RegExp(r'\s+')).take(2).map((p) => p[0]).join().toUpperCase();
 
     return Scaffold(
       appBar: AppBar(
         title: Text(strings.profile),
         actions: [
           TextButton.icon(
-            onPressed: () {
+            onPressed: _saving ? null : () {
               if (_editing) {
-                setState(() => _editing = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Profile UI saved locally for this session. Server sync is not connected yet.')),
-                );
+                if (_isTeacher) {
+                  _saveTeacherProfile();
+                } else {
+                  setState(() => _editing = false);
+                }
               } else {
                 setState(() => _editing = true);
               }
             },
             icon: Icon(_editing ? Icons.check_rounded : Icons.edit_outlined),
-            label: Text(_editing ? 'Done' : 'Edit'),
+            label: Text(_saving ? 'Saving…' : _editing ? 'Save' : 'Edit'),
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: ListView(
+      body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
         children: [
           Container(
@@ -133,7 +188,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Text(initials, style: const TextStyle(color: AppColors.charcoal, fontSize: 25, fontWeight: FontWeight.w900)),
               ),
               const SizedBox(height: 12),
-              Text(widget.user.name, textAlign: TextAlign.center,
+              Text(displayName, textAlign: TextAlign.center,
                   style: theme.textTheme.titleLarge?.copyWith(color: AppColors.white, fontWeight: FontWeight.w800)),
               const SizedBox(height: 5),
               Text(widget.user.email, textAlign: TextAlign.center,
@@ -189,7 +244,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Text(
-                'Note: Profile changes are currently a UI preview. They are not uploaded to the server.',
+                _isTeacher ? 'Your teacher profile is saved securely to the server.' : 'Account information is managed by the university administrator.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray),
               ),

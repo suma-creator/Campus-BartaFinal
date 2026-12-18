@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../services/api_client.dart';
+import '../services/routine_service.dart';
 import '../services/app_localizations.dart';
+import '../services/language_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/feature_tile.dart';
@@ -13,11 +16,56 @@ import 'admin_courses_screen.dart';
 import 'admin_assignments_screen.dart';
 import 'admin_sessional_assignments_screen.dart';
 import 'attendance_screen.dart';
-import 'teacher_sessional_screen.dart';
+import 'teacher_marks_home_screen.dart';
 import 'profile_screen.dart';
-import 'language_selection_screen.dart';
+import 'settings_screen.dart';
+import 'notice_board_screen.dart';
+import 'class_routine_screen.dart';
+import 'academic_calendar_screen.dart';
+import 'admin_account_management_screen.dart';
+import 'admin_audit_log_screen.dart';
+import 'admin_moderation_screen.dart';
+import 'cr_announcements_screen.dart';
+import 'student_notifications_screen.dart';
+import 'clubs_screen.dart';
+import 'question_bank_screen.dart';
+import 'teacher_classes_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
+
+void _openSettings(BuildContext context, AppUser user, VoidCallback onLogout) {
+  Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => SettingsScreen(user: user, onLogout: onLogout),
+  ));
+}
+
+List<Widget> _homePreferenceActions(
+  BuildContext context,
+  AppUser user,
+  VoidCallback onLogout,
+  VoidCallback onTheme,
+) {
+  final isBangla = languageController.locale?.languageCode == 'bn';
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return [
+    TextButton(
+      onPressed: () => languageController.setLanguage(isBangla ? 'en' : 'bn'),
+      child: Text(isBangla ? 'BN' : 'EN',
+          style: const TextStyle(fontWeight: FontWeight.w800)),
+    ),
+    IconButton(
+      tooltip: _tr(context, 'Change theme'),
+      onPressed: onTheme,
+      icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+    ),
+    IconButton(
+      tooltip: _tr(context, 'Settings'),
+      onPressed: () => _openSettings(context, user, onLogout),
+      icon: const Icon(Icons.settings_outlined),
+    ),
+  ];
+}
+
 
 class _Feature {
   final String label;
@@ -77,11 +125,15 @@ class HomeScreen extends StatelessWidget {
 
   void _open(BuildContext context, _Feature item) {
     if (item.label == 'Directory') {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DirectoryScreen()));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => DirectoryScreen(userRole: user.role)));
     } else if (item.label == 'My Results') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ResultsScreen()));
+    } else if (item.label == 'Class Routine') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClassRoutineScreen(user: user)));
     } else if (item.label == 'Attendance') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceScreen(userRole: user.role)));
+    } else if (item.label == 'Calendar') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => AcademicCalendarScreen(userRole: user.role)));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_tr(context, '${item.label} module is not connected yet.'))),
@@ -118,11 +170,7 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(_tr(context, _title)),
         actions: [
-          IconButton(
-            tooltip: _tr(context, 'Light / dark mode'),
-            icon: Icon(theme.brightness == Brightness.dark ? Icons.light_mode : Icons.dark_mode),
-            onPressed: () => _toggleTheme(context),
-          ),
+          ..._homePreferenceActions(context, user, () => _logout(context), () => _toggleTheme(context)),
           IconButton(tooltip: _tr(context, 'Logout'), icon: const Icon(Icons.logout), onPressed: () => _logout(context)),
         ],
       ),
@@ -180,6 +228,36 @@ class _AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<_AdminDashboard> {
   int _selectedTab = 0;
+  Map<String, int> _attention = {};
+  bool _attentionLoading = true;
+  String? _attentionError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAttention();
+  }
+
+  Future<void> _loadAttention() async {
+    try {
+      final response = await ApiClient.get('/admin/needs-attention');
+      if (!mounted || response is! Map) return;
+      setState(() {
+        _attention = {
+          'pending_results': int.tryParse(response['pending_results'].toString()) ?? 0,
+          'pending_resources': int.tryParse(response['pending_resources'].toString()) ?? 0,
+          'resource_reports': int.tryParse(response['resource_reports'].toString()) ?? 0,
+        };
+        _attentionLoading = false;
+        _attentionError = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() {
+        _attentionLoading = false;
+        _attentionError = error.toString();
+      });
+    }
+  }
 
   static const List<_Feature> _adminFeatures = [
     _Feature('Users', Icons.people_alt_outlined),
@@ -190,8 +268,16 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     _Feature('Calendar', Icons.calendar_month_outlined),
     _Feature('Results', Icons.fact_check_outlined),
     _Feature('Notices', Icons.campaign_outlined),
+    _Feature('CR Announcements', Icons.record_voice_over_outlined),
+    _Feature('Clubs', Icons.groups_outlined),
+    _Feature('Question Bank', Icons.menu_book_outlined),
     _Feature('Moderation', Icons.shield_outlined),
+    _Feature('Audit Log', Icons.history),
   ];
+
+  void _openNotices() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: true)));
+  }
 
   void _showModuleMessage(String module) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -202,8 +288,6 @@ class _AdminDashboardState extends State<_AdminDashboard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 4,
@@ -225,11 +309,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: _tr(context, 'Change theme'),
-            onPressed: widget.onTheme,
-            icon: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-          ),
+          ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'My profile'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
@@ -337,7 +417,15 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => const DirectoryScreen()));
+                            builder: (_) => DirectoryScreen(userRole: widget.user.role)));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.groups_outlined),
+                      title: const Text('Student Clubs'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ClubsScreen(role: 'admin')));
                       },
                     ),
                     ListTile(
@@ -345,7 +433,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       title: Text(_tr(context, 'Academic Calendar')),
                       onTap: () {
                         Navigator.pop(context);
-                        _showModuleMessage('Calendar');
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => AcademicCalendarScreen(userRole: widget.user.role)));
                       },
                     ),
                     ListTile(
@@ -353,7 +441,33 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       title: Text(_tr(context, 'Notices')),
                       onTap: () {
                         Navigator.pop(context);
-                        _showModuleMessage('Notices');
+                        _openNotices();
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.shield_outlined),
+                      title: const Text('Moderation'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: const Text('Audit Log'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAuditLogScreen()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.record_voice_over_outlined),
+                      title: Text(_tr(context, 'CR Announcements')),
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const CrAnnouncementsScreen(userRole: 'admin'),
+                        ));
                       },
                     ),
                   ],
@@ -361,13 +475,11 @@ class _AdminDashboardState extends State<_AdminDashboard> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.translate),
-                title: Text(_tr(context, 'Language Settings')),
-                subtitle: Text(_tr(context, 'Change language')),
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(_tr(context, 'Settings')),
                 onTap: () {
                   Navigator.pop(context);
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const LanguageSelectionScreen()));
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               ListTile(
@@ -379,14 +491,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                       builder: (_) => ProfileScreen(user: widget.user)));
                 },
               ),
-              ListTile(
-                leading: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-                title: Text(_tr(context, 'Change theme')),
-                onTap: () {
-                  Navigator.pop(context);
-                  widget.onTheme();
-                },
-              ),
+
               ListTile(
                 leading: const Icon(Icons.logout),
                 title: Text(_tr(context, 'Logout')),
@@ -415,15 +520,15 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             const SizedBox(height: 18),
             Row(
               children: [
-                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Pending results'), icon: Icons.pending_actions_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_results'] ?? 0).toString(), label: _tr(context, 'Pending results'), icon: Icons.pending_actions_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen())))),
                 SizedBox(width: 10),
-                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Approvals'), icon: Icons.approval_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['pending_resources'] ?? 0).toString(), label: _tr(context, 'Approvals'), icon: Icons.approval_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())))),
                 SizedBox(width: 10),
-                Expanded(child: _AdminStatCard(value: '—', label: _tr(context, 'Reports'), icon: Icons.bar_chart_outlined)),
+                Expanded(child: _AdminStatCard(value: _attentionLoading ? '…' : (_attention['resource_reports'] ?? 0).toString(), label: _tr(context, 'Reports'), icon: Icons.bar_chart_outlined, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())))),
               ],
             ),
             const SizedBox(height: 22),
-            _SectionHeading(title: _tr(context, 'Manage'), trailing: '8 modules'),
+            _SectionHeading(title: _tr(context, 'Manage'), trailing: '${_adminFeatures.length} modules'),
             const SizedBox(height: 12),
             GridView.builder(
               itemCount: _adminFeatures.length,
@@ -442,12 +547,32 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                   onTap: () {
                     if (feature.label == 'Results') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen()));
+                    } else if (feature.label == 'Roles') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAccountManagementScreen()));
+                    } else if (feature.label == 'Moderation') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen()));
+                    } else if (feature.label == 'Audit Log') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAuditLogScreen()));
                     } else if (feature.label == 'Users') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminUsersScreen()));
                     } else if (feature.label == 'Courses') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminCoursesScreen()));
                     } else if (feature.label == 'Assignments') {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAssignmentsScreen()));
+                    } else if (feature.label == 'Notices') {
+                      _openNotices();
+                    } else if (feature.label == 'CR Announcements') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'admin')));
+                    } else if (feature.label == 'Routine') {
+                      Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => ClassRoutineScreen(user: widget.user),
+                      ));
+                    } else if (feature.label == 'Calendar') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => AcademicCalendarScreen(userRole: widget.user.role)));
+                    } else if (feature.label == 'Clubs') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ClubsScreen(role: 'admin')));
+                    } else if (feature.label == 'Question Bank') {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'admin')));
                     } else {
                       _showModuleMessage(feature.label);
                     }
@@ -459,24 +584,35 @@ class _AdminDashboardState extends State<_AdminDashboard> {
             _SectionHeading(title: _tr(context, 'Needs attention'), trailing: 'Live queue'),
             const SizedBox(height: 10),
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    Icon(Icons.inbox_outlined, size: 34, color: AppColors.gray.withOpacity(.8)),
-                    const SizedBox(height: 9),
-                    Text(
-                      'No pending items to display',
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _tr(context, 'Pending results and correction requests will appear here when the admin API is connected.'),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(color: AppColors.gray),
-                    ),
-                  ],
-                ),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.fact_check_outlined),
+                    title: const Text('Pending results / corrections'),
+                    trailing: Text((_attention['pending_results'] ?? 0).toString(), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen())),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.menu_book_outlined),
+                    title: const Text('Question Bank approvals'),
+                    trailing: Text((_attention['pending_resources'] ?? 0).toString(), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.flag_outlined),
+                    title: const Text('Reported resources'),
+                    trailing: Text((_attention['resource_reports'] ?? 0).toString(), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())),
+                  ),
+                  if (_attentionError != null)
+                    Padding(padding: const EdgeInsets.all(12), child: Text(_attentionError!, style: TextStyle(color: theme.colorScheme.error))),
+                  Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                    onPressed: () { _loadAttention(); Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen())); },
+                    icon: const Icon(Icons.refresh), label: const Text('Refresh / Open queue'),
+                  )),
+                ],
               ),
             ),
             const SizedBox(height: 14),
@@ -489,7 +625,7 @@ class _AdminDashboardState extends State<_AdminDashboard> {
                 title: Text(_tr(context, 'Audit log')),
                 subtitle: Text(_tr(context, 'Track who changed academic records')),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showModuleMessage('Audit log'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAuditLogScreen())),
               ),
             ),
           ],
@@ -501,6 +637,12 @@ class _AdminDashboardState extends State<_AdminDashboard> {
           setState(() => _selectedTab = index);
           if (index == 2) {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminResultsScreen()));
+          } else if (index == 4) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminModerationScreen()));
+          } else if (index == 1) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AdminAccountManagementScreen()));
+          } else if (index == 3) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'admin')));
           } else if (index != 0) {
             const tabs = ['Home', 'Users', 'Results', 'Content', 'More'];
             _showModuleMessage(tabs[index]);
@@ -522,14 +664,18 @@ class _AdminStatCard extends StatelessWidget {
   final String value;
   final String label;
   final IconData icon;
+  final VoidCallback onTap;
 
-  const _AdminStatCard({required this.value, required this.label, required this.icon});
+  const _AdminStatCard({required this.value, required this.label, required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 13),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -541,6 +687,7 @@ class _AdminStatCard extends StatelessWidget {
             Text(label, maxLines: 2, style: theme.textTheme.labelSmall?.copyWith(color: AppColors.gray, height: 1.2)),
           ],
         ),
+      ),
       ),
     );
   }
@@ -624,11 +771,44 @@ class _StudentDashboard extends StatefulWidget {
 
 class _StudentDashboardState extends State<_StudentDashboard> {
   int _selectedTab = 0;
+  List<RoutineEntry> _todayRoutine = [];
+  bool _routineLoading = true;
+  String? _routineError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTodayRoutine();
+  }
+
+  Future<void> _loadTodayRoutine() async {
+    try {
+      final entries = await RoutineService.getEntries();
+      final today = DateTime.now().weekday % 7;
+      entries.removeWhere((entry) => entry.dayOfWeek != today);
+      entries.sort((a, b) => a.startsAt.compareTo(b.startsAt));
+      if (mounted) setState(() { _todayRoutine = entries; _routineLoading = false; _routineError = null; });
+    } catch (e) {
+      if (mounted) setState(() { _routineError = e.toString(); _routineLoading = false; });
+    }
+  }
 
   void _showComingSoon(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_tr(context, '$feature will be available in a future update.'))),
     );
+  }
+
+  void _openNotices() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
+  }
+
+  void _openCrAnnouncements() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'student')));
+  }
+
+  void _openNotifications() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudentNotificationsScreen()));
   }
 
   void _openResults() {
@@ -638,22 +818,17 @@ class _StudentDashboardState extends State<_StudentDashboard> {
   }
 
   void _openAttendance() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const AttendanceScreen(userRole: 'student'),
-      ),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AttendanceScreen(userRole: 'student')));
   }
 
-  void _openSessionalMarks() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
-    );
+  void _openCalendar() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AcademicCalendarScreen(userRole: 'student')));
   }
+
 
   void _openDirectory() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DirectoryScreen()),
+      MaterialPageRoute(builder: (_) => DirectoryScreen(userRole: widget.user.role)),
     );
   }
 
@@ -684,7 +859,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 title: _tr(context, 'Question Bank'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  _showComingSoon('Question Bank');
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'student')));
                 },
               ),
               _MoreMenuTile(
@@ -708,7 +883,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 title: _tr(context, 'Settings'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  widget.onTheme();
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               _MoreMenuTile(
@@ -733,7 +908,9 @@ class _StudentDashboardState extends State<_StudentDashboard> {
         break;
       case 1:
         setState(() => _selectedTab = 0);
-        _showComingSoon('Class routine');
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ClassRoutineScreen(user: widget.user),
+        ));
         break;
       case 2:
         setState(() => _selectedTab = 0);
@@ -741,7 +918,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
         break;
       case 3:
         setState(() => _selectedTab = 0);
-        _showComingSoon('Notices');
+        _openNotices();
         break;
       case 4:
         setState(() => _selectedTab = 0);
@@ -780,9 +957,10 @@ class _StudentDashboardState extends State<_StudentDashboard> {
           ],
         ),
         actions: [
+          ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
-            onPressed: () => _showComingSoon('Notifications'),
+            onPressed: _openNotifications,
             icon: const Icon(Icons.notifications_none_rounded),
           ),
           const SizedBox(width: 4),
@@ -858,14 +1036,6 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.edit_note_outlined),
-                title: const Text('Sessional Marks'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openSessionalMarks();
-                },
-              ),
-              ListTile(
                 leading: const Icon(Icons.contacts_outlined),
                 title: Text(_tr(context, 'Directory')),
                 onTap: () {
@@ -876,11 +1046,11 @@ class _StudentDashboardState extends State<_StudentDashboard> {
               const Spacer(),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.dark_mode_outlined),
-                title: Text(_tr(context, 'Change theme')),
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(_tr(context, 'Settings')),
                 onTap: () {
                   Navigator.pop(context);
-                  widget.onTheme();
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               ListTile(
@@ -906,53 +1076,46 @@ class _StudentDashboardState extends State<_StudentDashboard> {
               ),
             ),
             const SizedBox(height: 10),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(.16),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.calendar_today_outlined,
-                        color: AppColors.charcoal,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Your class schedule',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Your classes will appear here when the routine is published.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.gray,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+            if (_routineLoading)
+              const Card(child: Padding(padding: EdgeInsets.all(18), child: Center(child: CircularProgressIndicator())))
+            else if (_routineError != null)
+              Card(child: ListTile(
+                leading: const Icon(Icons.cloud_off_outlined),
+                title: const Text('Could not load today’s classes'),
+                subtitle: Text(_routineError!),
+                trailing: IconButton(onPressed: _loadTodayRoutine, icon: const Icon(Icons.refresh)),
+              ))
+            else if (_todayRoutine.isEmpty)
+              const Card(child: Padding(
+                padding: EdgeInsets.all(18),
+                child: Row(children: [
+                  Icon(Icons.event_available_outlined, color: AppColors.gray),
+                  SizedBox(width: 12),
+                  Expanded(child: Text('No classes scheduled for today.')),
+                ]),
+              ))
+            else
+              ..._todayRoutine.map((entry) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0x1FE8A835),
+                    child: Icon(Icons.menu_book_outlined, color: AppColors.charcoal),
+                  ),
+                  title: Text(entry.courseCode, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${entry.startsAt} – ${entry.endsAt}'
+                    '${(entry.teacherInitials ?? '').isEmpty ? '' : ' • ${entry.teacherInitials}'}'
+                    '${(entry.room ?? '').isEmpty ? '' : ' • Room ${entry.room}'}'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => ClassRoutineScreen(user: widget.user),
+                  )),
                 ),
-              ),
-            ),
+              )),
             const SizedBox(height: 12),
             Card(
               child: InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: () => _showComingSoon('Class updates'),
+                onTap: _openCrAnnouncements,
                 child: const Padding(
                   padding: EdgeInsets.all(15),
                   child: Row(
@@ -1030,17 +1193,22 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 _StudentActionTile(
                   icon: Icons.volume_up_outlined,
                   label: _tr(context, 'Notices'),
-                  onTap: () => _showComingSoon('Notices'),
+                  onTap: _openNotices,
+                ),
+                _StudentActionTile(
+                  icon: Icons.record_voice_over_outlined,
+                  label: _tr(context, 'CR Announcements'),
+                  onTap: _openCrAnnouncements,
                 ),
                 _StudentActionTile(
                   icon: Icons.menu_book_outlined,
                   label: _tr(context, 'Question Bank'),
-                  onTap: () => _showComingSoon('Question Bank'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'student'))),
                 ),
                 _StudentActionTile(
                   icon: Icons.calendar_month_outlined,
                   label: _tr(context, 'Calendar'),
-                  onTap: () => _showComingSoon('Academic Calendar'),
+                  onTap: _openCalendar,
                 ),
                 _StudentActionTile(
                   icon: Icons.contacts_outlined,
@@ -1050,7 +1218,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 _StudentActionTile(
                   icon: Icons.groups_outlined,
                   label: _tr(context, 'Clubs'),
-                  onTap: () => _showComingSoon('Clubs'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ClubsScreen(role: 'student'))),
                 ),
               ],
             ),
@@ -1181,6 +1349,46 @@ class _TeacherDashboard extends StatefulWidget {
 
 class _TeacherDashboardState extends State<_TeacherDashboard> {
   int _selectedTab = 0;
+  List<RoutineEntry> _todayRoutine = [];
+  bool _routineLoading = true;
+  String? _routineError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTodayRoutine();
+  }
+
+  Future<void> _loadTodayRoutine() async {
+    try {
+      final entries = await RoutineService.getEntries();
+      final today = DateTime.now().weekday % 7;
+      entries.removeWhere((entry) => entry.dayOfWeek != today);
+      entries.sort((a, b) => a.startsAt.compareTo(b.startsAt));
+      if (mounted) {
+        setState(() {
+          _todayRoutine = entries;
+          _routineLoading = false;
+          _routineError = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _routineError = e.toString();
+          _routineLoading = false;
+        });
+      }
+    }
+  }
+
+  void _openNotices() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NoticeBoardScreen(isAdmin: false)));
+  }
+
+  void _openCrAnnouncements() {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'teacher')));
+  }
 
   void _message(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1198,13 +1406,19 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
 
   void _openSessionalMarks() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TeacherSessionalScreen()),
+      MaterialPageRoute(builder: (_) => const TeacherMarksHomeScreen()),
     );
   }
 
   void _openDirectory() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DirectoryScreen()),
+      MaterialPageRoute(builder: (_) => DirectoryScreen(userRole: widget.user.role)),
+    );
+  }
+
+  void _openMyClasses() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TeacherClassesScreen()),
     );
   }
 
@@ -1228,6 +1442,16 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.record_voice_over_outlined),
+              title: Text(_tr(context, 'CR Announcements')),
+              onTap: () { Navigator.pop(sheetContext); _openCrAnnouncements(); },
+            ),
+            ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: const Text('Question Bank'),
+              onTap: () { Navigator.pop(sheetContext); Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuestionBankScreen(role: 'teacher'))); },
+            ),
+            ListTile(
               leading: const Icon(Icons.contacts_outlined),
               title: Text(_tr(context, 'Directory')),
               onTap: () {
@@ -1236,11 +1460,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.dark_mode_outlined),
-              title: Text(_tr(context, 'Change theme')),
+              leading: const Icon(Icons.settings_outlined),
+              title: Text(_tr(context, 'Settings')),
               onTap: () {
                 Navigator.pop(sheetContext);
-                widget.onTheme();
+                _openSettings(context, widget.user, widget.onLogout);
               },
             ),
             ListTile(
@@ -1304,6 +1528,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
           ],
         ),
         actions: [
+          ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
             onPressed: () => _message('Notifications'),
@@ -1364,6 +1589,14 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.upload_file_outlined),
+                title: const Text('Marks'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openSessionalMarks();
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.contacts_outlined),
                 title: Text(_tr(context, 'Directory')),
                 onTap: () {
@@ -1374,11 +1607,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
               const Spacer(),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.dark_mode_outlined),
-                title: Text(_tr(context, 'Change theme')),
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(_tr(context, 'Settings')),
                 onTap: () {
                   Navigator.pop(context);
-                  widget.onTheme();
+                  _openSettings(context, widget.user, widget.onLogout);
                 },
               ),
               ListTile(
@@ -1414,41 +1647,50 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(.18),
-                        borderRadius: BorderRadius.circular(14),
+                    Row(children: [
+                      const Icon(Icons.calendar_today_outlined, color: AppColors.primary),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text("Today's classes",
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800))),
+                      IconButton(
+                        tooltip: 'Refresh schedule',
+                        onPressed: _loadTodayRoutine,
+                        icon: const Icon(Icons.refresh),
                       ),
-                      child: const Icon(
-                        Icons.calendar_today_outlined,
-                        color: AppColors.charcoal,
-                      ),
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Today's classes",
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Your assigned class schedule will appear here when published.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.gray,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ]),
+                    if (_routineLoading)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_routineError != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.cloud_off_outlined),
+                        title: const Text('Could not load today’s classes'),
+                        subtitle: Text(_routineError!),
+                      )
+                    else if (_todayRoutine.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Text('No assigned classes scheduled for today.'),
+                      )
+                    else
+                      ..._todayRoutine.map((entry) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0x1FE8A835),
+                          child: Icon(Icons.menu_book_outlined, color: AppColors.charcoal),
+                        ),
+                        title: Text(entry.courseCode,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${entry.startsAt} – ${entry.endsAt}'
+                          '${(entry.room ?? '').isEmpty ? '' : ' • Room ${entry.room}'}'
+                          '${(entry.batch).isEmpty ? '' : ' • ${entry.batch}'}'),
+                      )),
                   ],
                 ),
               ),
@@ -1461,7 +1703,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                     icon: Icons.groups_outlined,
                     title: _tr(context, 'My classes'),
                     subtitle: _tr(context, 'Assigned courses'),
-                    onTap: () => _message('My classes'),
+                    onTap: _openMyClasses,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1498,13 +1740,13 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 ),
                 _StudentActionTile(
                   icon: Icons.edit_note_outlined,
-                  label: _tr(context, 'Sessional Marks'),
+                  label: _tr(context, 'Marks'),
                   onTap: _openSessionalMarks,
                 ),
                 _StudentActionTile(
                   icon: Icons.groups_outlined,
                   label: _tr(context, 'My Classes'),
-                  onTap: () => _message('My classes'),
+                  onTap: _openMyClasses,
                 ),
                 _StudentActionTile(
                   icon: Icons.contacts_outlined,
@@ -1514,12 +1756,12 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 _StudentActionTile(
                   icon: Icons.campaign_outlined,
                   label: _tr(context, 'Notices'),
-                  onTap: () => _message('Notices'),
+                  onTap: _openNotices,
                 ),
                 _StudentActionTile(
                   icon: Icons.calendar_month_outlined,
                   label: _tr(context, 'Calendar'),
-                  onTap: () => _message('Academic calendar'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AcademicCalendarScreen(userRole: 'teacher'))),
                 ),
                 _StudentActionTile(
                   icon: Icons.notifications_none_outlined,
@@ -1529,7 +1771,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 _StudentActionTile(
                   icon: Icons.settings_outlined,
                   label: _tr(context, 'Settings'),
-                  onTap: widget.onTheme,
+                  onTap: () => _openSettings(context, widget.user, widget.onLogout),
                 ),
               ],
             ),

@@ -54,7 +54,7 @@ class _AdminResultsScreenState extends State<AdminResultsScreen> {
 
   Future<void> _correction(AdminResultSheet sheet) async {
     final reason = TextEditingController();
-    String component = 'both';
+    String component = 'all';
     final approved = await showDialog<bool>(context: context, builder: (dialogContext) =>
       StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
         title: const Text('Authorize correction'),
@@ -64,9 +64,11 @@ class _AdminResultsScreenState extends State<AdminResultsScreen> {
           DropdownButtonFormField<String>(
             value: component,
             items: const [
-              DropdownMenuItem(value: 'teacher', child: Text('Course Teacher')),
-              DropdownMenuItem(value: 'examiner', child: Text('Examiner')),
-              DropdownMenuItem(value: 'both', child: Text('Both')),
+              DropdownMenuItem(value: 'teacher', child: Text('Course Teacher / CT')),
+              DropdownMenuItem(value: 'part_a', child: Text('Final Part A')),
+              DropdownMenuItem(value: 'part_b', child: Text('Final Part B')),
+              DropdownMenuItem(value: 'both', child: Text('Both final parts')),
+              DropdownMenuItem(value: 'all', child: Text('All theory components')),
             ],
             onChanged: (v) { if (v != null) setDialogState(() => component = v); }),
           const SizedBox(height: 12),
@@ -146,7 +148,12 @@ class _AdminResultsScreenState extends State<AdminResultsScreen> {
                   const SizedBox(height: 12),
                   Wrap(spacing: 7, runSpacing: 7, children: [
                     _Pill('Batch: ' + s.batch), _Pill('Semester: ' + s.semesterNo.toString()),
-                    _Pill('Teacher: ' + s.teacherStatus), _Pill('Examiner: ' + s.examinerStatus),
+                    _Pill('Course Teacher: ' + s.teacherStatus),
+                    if (s.courseType == 'theory') ...[
+                      _Pill('Part A: ' + s.partAStatus),
+                      _Pill('Part B: ' + s.partBStatus),
+                    ] else
+                      _Pill('Examiner: ' + s.examinerStatus),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [

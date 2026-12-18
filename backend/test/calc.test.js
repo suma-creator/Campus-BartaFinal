@@ -45,11 +45,10 @@ test('GPA weights credits and excludes F', () => {
 });
 
 
-test('sessional result totals eight components and normalizes to 100', () => {
+test('sessional result totals seven components and normalizes to 100', () => {
   const { computeSessionalResult } = require('../src/calc');
   const r = computeSessionalResult({
-    assignment: 25,
-    lab_report: 26,
+    assignment_lab_report: 25,
     lab_test: 27,
     presentation: 28,
     attendance: 24,
@@ -57,8 +56,8 @@ test('sessional result totals eight components and normalizes to 100', () => {
     lab_final: 90,
     viva: 25
   });
-  assert.equal(r.total, 270);
-  assert.equal(r.score, 90);
+  assert.equal(r.total, 244);
+  assert.equal(r.score, 81.33);
   assert.equal(r.grade, 'A+');
   assert.equal(r.gradePoint, 4);
 });
@@ -66,10 +65,10 @@ test('sessional result totals eight components and normalizes to 100', () => {
 test('sessional calculation rejects missing and out-of-range components', () => {
   const { computeSessionalResult } = require('../src/calc');
   const valid = {
-    assignment: 25, lab_report: 26, lab_test: 27, presentation: 28,
+    assignment_lab_report: 25, lab_test: 27, presentation: 28,
     attendance: 24, lab_quiz: 25, lab_final: 90, viva: 25
   };
   assert.throws(() => computeSessionalResult({ ...valid, viva: null }), /viva is missing/);
   assert.throws(() => computeSessionalResult({ ...valid, lab_final: 121 }), /lab_final must be between/);
-  assert.throws(() => computeSessionalResult({ ...valid, assignment: -1 }), /assignment must be between/);
+  assert.throws(() => computeSessionalResult({ ...valid, assignment_lab_report: -1 }), /assignment_lab_report must be between/);
 });

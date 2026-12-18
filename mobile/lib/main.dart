@@ -6,15 +6,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
 import 'screens/change_password_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/language_selection_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/settings_screen.dart';
 import 'services/api_client.dart';
 import 'services/app_localizations.dart';
 import 'services/auth_service.dart';
 import 'services/language_controller.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
+import 'widgets/cstu_splash_screen.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -51,10 +50,18 @@ class CampusBartaApp extends StatefulWidget {
 
 class _CampusBartaAppState extends State<CampusBartaApp> {
   StreamSubscription<AuthState>? _authSubscription;
+  late Future<AppUser?> _initialUser;
+
+  Future<AppUser?> _loadInitialUser() async {
+    final userFuture = AuthService.savedUser();
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    return userFuture;
+  }
 
   @override
   void initState() {
     super.initState();
+    _initialUser = _loadInitialUser();
     // Supabase Flutter processes invitation deep links and emits signedIn.
     // Rebuild the app so the restored invited profile opens password setup.
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
@@ -63,7 +70,9 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
         if (state.event == AuthChangeEvent.signedIn ||
             state.event == AuthChangeEvent.initialSession ||
             state.event == AuthChangeEvent.passwordRecovery) {
-          setState(() {});
+          setState(() {
+            _initialUser = AuthService.savedUser();
+          });
         }
       },
     );
@@ -87,17 +96,7 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
               title: 'Campus Barta',
               navigatorKey: navigatorKey,
               debugShowCheckedModeBanner: false,
-              builder: (context, child) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  child ?? const SizedBox.shrink(),
-                  Positioned(
-                    top: MediaQuery.paddingOf(context).top + 4,
-                    right: 8,
-                    child: const _GlobalPreferencesControls(),
-                  ),
-                ],
-              ),
+              builder: (context, child) => child ?? const SizedBox.shrink(),
               theme: AppTheme.light,
               darkTheme: AppTheme.dark,
               themeMode: themeController.mode,
@@ -109,15 +108,11 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              home: languageController.locale == null
-                  ? const LanguageSelectionScreen(isFirstLaunch: true)
-                  : FutureBuilder<AppUser?>(
-                      future: AuthService.savedUser(),
+              home: FutureBuilder<AppUser?>(
+                      future: _initialUser,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
-                          return const Scaffold(
-                            body: Center(child: CircularProgressIndicator()),
-                          );
+                          return const CstuSplashScreen();
                         }
 
                         if (snapshot.hasError) {
@@ -134,7 +129,9 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                                         textAlign: TextAlign.center),
                                     const SizedBox(height: 16),
                                     ElevatedButton(
-                                      onPressed: () => (context as Element).markNeedsBuild(),
+                                      onPressed: () => setState(() {
+                            _initialUser = _loadInitialUser();
+                          }),
                                       child: Text(AppLocalizations.of(context).retry),
                                     ),
                                   ],
@@ -155,51 +152,6 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
           },
         );
       },
-    );
-  }
-}
-
-
-class _GlobalPreferencesControls extends StatelessWidget {
-  const _GlobalPreferencesControls();
-
-  @override
-  Widget build(BuildContext context) {
-    final isBangla = languageController.locale?.languageCode == 'bn';
-    final isDark = themeController.mode == ThemeMode.dark;
-    return Material(
-      color: Theme.of(context).colorScheme.surface.withOpacity(.94),
-      elevation: 3,
-      borderRadius: BorderRadius.circular(22),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextButton(
-            onPressed: () => languageController.setLanguage(isBangla ? 'en' : 'bn'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(42, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(isBangla ? 'BN' : 'EN',
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => themeController.setMode(
-              isDark ? ThemeMode.light : ThemeMode.dark,
-            ),
-            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode, size: 19),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            onPressed: () => navigatorKey.currentState?.push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
-            icon: const Icon(Icons.settings_outlined, size: 19),
-          ),
-        ],
-      ),
     );
   }
 }

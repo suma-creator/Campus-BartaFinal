@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/app_localizations.dart';
+import '../services/language_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/app_logo.dart';
@@ -33,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_identifier.text.trim().isEmpty || _password.text.isEmpty) {
       setState(() {
         _error =
-            'Please enter your Student ID or Email and Password.';
+            AppLocalizations.of(context).enterEmailPassword;
       });
       return;
     }
@@ -95,7 +96,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (identifier.isEmpty) {
       setState(() {
         _error =
-            'Enter your registered Login ID or university email.';
+            AppLocalizations.of(context).enterRegisteredEmail;
       });
       return;
     }
@@ -128,15 +129,6 @@ class _LoginScreenState extends State<LoginScreen> {
         });
       }
     }
-  }
-
-  void _toggleTheme() {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
-
-    themeController.setMode(
-      isDark ? ThemeMode.light : ThemeMode.dark,
-    );
   }
 
   @override
@@ -173,15 +165,36 @@ class _LoginScreenState extends State<LoginScreen> {
             Positioned(
               top: 4,
               right: 8,
-              child: IconButton(
-                tooltip: strings.changeTheme,
-                onPressed: _toggleTheme,
-                color: AppColors.white,
-                icon: Icon(
-                  isDark
-                      ? Icons.light_mode_outlined
-                      : Icons.dark_mode_outlined,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: strings.changeTheme,
+                    onPressed: () => themeController.setMode(
+                      isDark ? ThemeMode.light : ThemeMode.dark,
+                    ),
+                    color: AppColors.white,
+                    icon: Icon(isDark
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined),
+                  ),
+                  TextButton(
+                    onPressed: () => languageController.setLanguage(
+                      languageController.locale?.languageCode == 'bn' ? 'en' : 'bn',
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.white,
+                      side: BorderSide(color: AppColors.white.withOpacity(.55)),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(
+                      languageController.locale?.languageCode == 'bn'
+                          ? 'বাংলা | EN'
+                          : 'EN | বাংলা',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
               ),
             ),
 
@@ -212,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 5),
 
                       Text(
-                        'Your campus, connected.',
+                        (strings.isBangla ? 'আপনার ক্যাম্পাস, এখন আরও কাছে।' : 'Your campus, connected.'),
                         style: TextStyle(
                           color: AppColors.white.withOpacity(.76),
                           fontSize: 14,
@@ -258,10 +271,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 textInputAction:
                                     TextInputAction.next,
                                 autocorrect: false,
-                                decoration: const InputDecoration(
-                                  labelText: 'University ID / Email',
-                                  hintText:
-                                      'Enter your University ID or Email',
+                                decoration: InputDecoration(
+                                  labelText: strings.isBangla ? 'ইউনিভার্সিটি আইডি / ইমেইল' : 'University ID / Email',
+                                  hintText: strings.isBangla ? 'আপনার আইডি বা ইমেইল লিখুন' : 'Enter your University ID or Email',
                                   prefixIcon: Icon(
                                     Icons.person_outline,
                                   ),
@@ -404,7 +416,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 18),
 
                       Text(
-                        'Chandpur Science and Technology University',
+                        (strings.isBangla ? 'চাঁদপুর বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়' : 'Chandpur Science and Technology University'),
                         textAlign: TextAlign.center,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: isDark
