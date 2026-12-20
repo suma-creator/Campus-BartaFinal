@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "bd.ac.cstu.campus_barta"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
