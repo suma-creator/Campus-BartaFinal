@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/app_localizations.dart';
 import '../services/language_controller.dart';
 import '../theme/app_colors.dart';
@@ -61,6 +62,14 @@ class _LoginScreenState extends State<LoginScreen> {
         _identifier.text.trim(),
         _password.text,
       );
+
+      // The app uses its own JWT login, not a Supabase Auth session.
+      // Register the device token here after the user session is available.
+      try {
+        await PushNotificationService.requestPermissionAndRegister();
+      } catch (error) {
+        debugPrint('Could not register push notifications after login: $error');
+      }
 
       if (!mounted) return;
 
