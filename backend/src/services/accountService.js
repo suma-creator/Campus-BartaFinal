@@ -117,7 +117,10 @@ async function createSupabaseUser({ email, name, loginId, role, temporaryPasswor
 }
 
 async function deleteSupabaseUser(userId) {
-  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\\/+$/, '');
+  let supabaseUrl = process.env.SUPABASE_URL?.trim();
+  while (supabaseUrl?.endsWith('/')) {
+    supabaseUrl = supabaseUrl.slice(0, -1);
+  }
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !serviceKey) {
