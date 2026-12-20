@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'api_client.dart';
+import 'auth_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -77,6 +78,9 @@ class PushNotificationService {
   }
 
   static Future<void> requestPermissionAndRegister() async {
+    // Do not register an FCM token before a user session exists.
+    if (await AuthService.token() == null) return;
+
     final settings = await FirebaseMessaging.instance.requestPermission(
       alert: true,
       badge: true,
@@ -93,6 +97,9 @@ class PushNotificationService {
   }
 
   static Future<void> _registerToken(String token) async {
+    // Token refresh can fire while signed out; wait for the next login event.
+    if (await AuthService.token() == null) return;
+
     try {
       await ApiClient.post(
         '/push-tokens',
