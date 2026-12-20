@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="#FFFFFBF2" />
+    <item android:drawable="@color/campus_splash_background" />
     <item
         android:drawable="@drawable/splash_icon"
         android:width="120dp"
