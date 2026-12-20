@@ -267,9 +267,9 @@ async function createAccount(body, role, actorId) {
     temporaryPassword
   });
 
+  let identityId;
   try {
     await withTx(async (c) => {
-      let identityId;
       if (relinkIdentity) {
         const linked = await c.query(
           `UPDATE public.users
@@ -379,7 +379,7 @@ async function createAccount(body, role, actorId) {
   }
 
   return {
-    id: prior?.id || authUser.id,
+    id: identityId,
     login_id: common.login_id,
     email: common.email,
     name: common.name,
