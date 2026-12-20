@@ -123,6 +123,29 @@ class PushNotificationService {
     }
   }
 
+  /// Registers the current token on app startup only when the user has
+  /// already granted notification permission. This avoids showing a
+  /// permission prompt every time the app is opened.
+  static Future<void> registerIfPermissionGranted() async {
+    if (await AuthService.token() == null) return;
+
+    try {
+      final settings =
+          await FirebaseMessaging.instance.getNotificationSettings();
+      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+          settings.authorizationStatus != AuthorizationStatus.provisional) {
+        return;
+      }
+
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty) {
+        await _registerToken(token);
+      }
+    } catch (error) {
+      debugPrint('Could not register existing push permission: $error');
+    }
+  }
+
   static Future<void> _registerToken(String token) async {
     // Token refresh can fire while signed out; wait for the next login event.
     if (await AuthService.token() == null) return;
