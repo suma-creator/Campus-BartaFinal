@@ -325,7 +325,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 
   String _accountMessage(Map<String, String> credentials) {
-    return 'আসসালামু আলাইকুম,\n\n'
+    return 'নমস্কার / আসসালামু আলাইকুম,\n\n'
         'আপনার Campus Barta account তৈরি করা হয়েছে।\n\n'
         'Name: ${credentials['name']}\n'
         'Role: ${credentials['role']}\n\n'
