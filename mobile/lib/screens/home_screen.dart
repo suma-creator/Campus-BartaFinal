@@ -1396,11 +1396,6 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
 
   void _openTeacherNotifications() { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudentNotificationsScreen(includeAssignments: false))); }
 
-  void _message(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_tr(context, '$feature is not connected yet.'))),
-    );
-  }
 
   void _openAttendance() {
     Navigator.of(context).push(
