@@ -135,4 +135,31 @@ async function notifyCrBatch({ departmentId, batch, section, title, body, id }) 
   }
 }
 
-module.exports = { notifyNoticeAudience, notifyCrBatch };
+
+async function notifyAssignmentAudience(assignmentId) {
+  try {
+    const { rows } = await pool.query(
+      `select w.id,w.title,w.course_id,w.batch,c.code
+         from public.course_assignments_work w
+         join public.courses c on c.id=w.course_id
+        where w.id=$1`, [assignmentId]
+    );
+    const assignment=rows[0];
+    if (!assignment) return;
+    const students=await pool.query(
+      `select u.id from public.users u
+         join public.enrollments e on e.student_id=u.id
+        where e.course_id=$1 and u.batch=$2 and u.role='student'
+          and u.status='active' and u.deleted_at is null`,
+      [assignment.course_id,assignment.batch]
+    );
+    await sendToUsers(students.rows.map(row=>row.id),{
+      title:'New assignment: '+assignment.code,
+      body:assignment.title+' has been published. Open Campus Barta to view and submit.'
+    },{type:'assignment',id:assignment.id,screen:'assignments'});
+  } catch(error) {
+    console.error('Assignment push targeting failed:',error.message);
+  }
+}
+
+module.exports = { notifyNoticeAudience, notifyCrBatch, notifyAssignmentAudience, sendToUsers };
