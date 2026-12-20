@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "234750630345",
+    "project_id": "campus-barta-5df0e",
+    "storage_bucket": "campus-barta-5df0e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:234750630345:android:b6691b9365a6f42898f018",
+        "android_client_info": {
+          "package_name": "bd.ac.cstu.campus_barta"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyA1wzGSH5vLtX7lF-Si_zPohOgEqXCJLBs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": {}
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
