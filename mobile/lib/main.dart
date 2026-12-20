@@ -71,6 +71,10 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
     // Rebuild the app so the restored invited profile opens password setup.
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
       (state) {
+        if (state.event == AuthChangeEvent.signedIn ||
+            state.event == AuthChangeEvent.initialSession) {
+          unawaited(PushNotificationService.requestPermissionAndRegister());
+        }
         if (!mounted) return;
         if (state.event == AuthChangeEvent.signedIn ||
             state.event == AuthChangeEvent.initialSession ||
