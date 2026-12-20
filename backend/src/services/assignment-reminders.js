@@ -14,7 +14,7 @@ async function sendAssignmentReminders(){
    const {rows}=await client.query(
     `select id,title,course_id,batch from public.course_assignments_work
       where reminder_sent_at is null
-        and deadline>now()+interval '23 hours 45 minutes'
+        and deadline>now()
         and deadline<=now()+interval '24 hours'
       order by deadline`);
    for(const assignment of rows){
