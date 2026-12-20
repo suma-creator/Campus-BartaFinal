@@ -9,7 +9,7 @@ class StudentAssignmentsScreen extends StatefulWidget {
 class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen>{
  bool loading=true; String? error; List<Map<String,dynamic>> items=[];
  @override void initState(){super.initState();_load();}
- Future<void> _load()async{try{final r=await ApiClient.get('/assignments/student');final list=(r['assignments'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();if(mounted)setState(()=>{items=list,loading=false,error=null});}catch(e){if(mounted)setState(()=>{error=e.toString(),loading=false});}}
+ Future<void> _load()async{try{final r=await ApiClient.get('/assignments/student');final list=(r['assignments'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();if(mounted)setState(() { items=list; loading=false; error=null; });}catch(e){if(mounted)setState(() { error=e.toString(); loading=false; });}}
  Future<void> _submit(Map<String,dynamic> a)async{
   final picked=await FilePicker.platform.pickFiles(withData:true,type:FileType.custom,allowedExtensions:['pdf','doc','docx','jpg','jpeg','png']);
   if(picked==null||picked.files.single.bytes==null)return;
