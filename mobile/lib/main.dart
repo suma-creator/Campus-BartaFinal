@@ -96,9 +96,14 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
             unawaited(PushNotificationService.requestPermissionAndRegister());
           }
           if (!mounted) return;
-          if (state.event == AuthChangeEvent.signedIn ||
-              state.event == AuthChangeEvent.initialSession ||
-              state.event == AuthChangeEvent.passwordRecovery) {
+
+          // Initial session restoration is already handled by _initialUser.
+          // LoginScreen performs the one navigation after a successful login.
+          // Reloading the root FutureBuilder on signedIn/initialSession here
+          // races that navigation and briefly replaces the app with the splash
+          // screen, which can look like the UI is jumping between screens.
+          // Only password recovery needs an explicit profile reload.
+          if (state.event == AuthChangeEvent.passwordRecovery) {
             setState(() {
               _initialUser = AuthService.savedUser();
             });
