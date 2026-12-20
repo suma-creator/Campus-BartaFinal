@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 
@@ -31,6 +34,37 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen>{
   }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
   finally{if(mounted)setState(()=>saving=false);}
  }
+ Future<void> _openSubmissionFile(Map<String,dynamic> submission) async {
+  try {
+   final bytes=await ApiClient.getBytes('/assignments/submission/${submission['id']}/file');
+   final directory=await getTemporaryDirectory();
+   final safeName=(submission['file_name']?.toString()??'submission.pdf').replaceAll(RegExp(r'[^a-zA-Z0-9._-]'),'_');
+   final file=File('${directory.path}/${submission['id']}_$safeName');
+   await file.writeAsBytes(bytes,flush:true);
+   await OpenFilex.open(file.path);
+  } catch(e) {
+   if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+  }
+ }
+ Future<void> _showSubmissions(Map<String,dynamic> assignment) async {
+  try {
+   final result=await ApiClient.get('/assignments/${assignment['id']}/submissions');
+   final submissions=(result['submissions'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
+   if(!mounted)return;
+   showModalBottomSheet<void>(context:context,showDragHandle:true,isScrollControlled:true,builder:(sheetContext)=>SafeArea(
+    child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Text('Submissions · ${assignment['title']}',style:Theme.of(sheetContext).textTheme.titleLarge),
+     const SizedBox(height:10),
+     if(submissions.isEmpty) const Padding(padding:EdgeInsets.all(20),child:Text('No students have submitted yet.'))
+     else Flexible(child:ListView.separated(shrinkWrap:true,itemCount:submissions.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(context,index){
+      final submission=submissions[index];
+      return ListTile(leading:const Icon(Icons.description_outlined),title:Text(submission['name']?.toString()??'Student'),subtitle:Text('${submission['file_name']} · ${submission['submitted_at']}'),trailing:IconButton(tooltip:'Open submission',icon:const Icon(Icons.download_outlined),onPressed:()=>_openSubmissionFile(submission)));
+     }))
+    ]))));
+  } catch(e) {
+   if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+  }
+ }
  Future<void> _newAssignment() async {
   if(courses.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No assigned course found')));return;}
   courseId=courses.first['course_id'].toString();batch=courses.first['batch'].toString();deadline=DateTime.now().add(const Duration(days:7));
@@ -46,5 +80,5 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen>{
     const SizedBox(height:12),FilledButton(onPressed:saving?null:()async{Navigator.pop(ctx);await _create();},child:saving?const CircularProgressIndicator():const Text('Publish assignment'))
    ])))));
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Assignments & Work'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh))]),floatingActionButton:FloatingActionButton.extended(onPressed:_newAssignment,icon:const Icon(Icons.add),label:const Text('New assignment')),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):RefreshIndicator(onRefresh:_load,child:items.isEmpty?const Center(child:Text('No assignments published yet')):ListView.builder(padding:const EdgeInsets.all(14),itemCount:items.length,itemBuilder:(c,i){final a=items[i];return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.assignment_outlined)),title:Text(a['title']??''),subtitle:Text(a['code'].toString()+' • Batch '+a['batch'].toString()+'\nDeadline: '+a['deadline'].toString()+'\nSubmissions: '+a['submissions'].toString()),isThreeLine:true));})));
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Assignments & Work'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh))]),floatingActionButton:FloatingActionButton.extended(onPressed:_newAssignment,icon:const Icon(Icons.add),label:const Text('New assignment')),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):RefreshIndicator(onRefresh:_load,child:items.isEmpty?const Center(child:Text('No assignments published yet')):ListView.builder(padding:const EdgeInsets.all(14),itemCount:items.length,itemBuilder:(c,i){final a=items[i];return Card(child:ListTile(onTap:()=>_showSubmissions(a),trailing:const Icon(Icons.chevron_right),leading:const CircleAvatar(child:Icon(Icons.assignment_outlined)),title:Text(a['title']??''),subtitle:Text(a['code'].toString()+' • Batch '+a['batch'].toString()+'\nDeadline: '+a['deadline'].toString()+'\nSubmissions: '+a['submissions'].toString()),isThreeLine:true));})));
 }
