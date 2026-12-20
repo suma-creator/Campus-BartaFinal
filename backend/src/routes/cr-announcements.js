@@ -3,6 +3,7 @@ const { pool } = require('../db');
 const { ApiError } = require('../errors');
 const { requireRole } = require('../auth');
 const { parseCrAnnouncement, isUuid } = require('../validate');
+const { notifyCrBatch } = require('../services/push-notifications');
 
 const clean = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 
@@ -42,6 +43,7 @@ router.post('/', requireRole('student'), async (req, res) => {
     'insert into cr_announcements(created_by,title,body,status) values($1,$2,$3,$4) returning id,title,body,status,created_at',
     [req.user.id, title, body, 'published']
   );
+  void notifyCrBatch({ departmentId: req.user.department_id, batch: req.user.batch, section: req.user.section, title, body, id: rows[0].id });
   res.status(201).json({ announcement: rows[0] });
 });
 
@@ -66,10 +68,16 @@ router.put('/:id/review', requireRole('admin'), async (req, res) => {
   if (!['published','rejected'].includes(status)) throw new ApiError(400, 'Status must be published or rejected');
   const { rows } = await pool.query(
     `update cr_announcements set status=$1, reviewed_by=$2, reviewed_at=now(), updated_at=now()
-      where id=$3 returning id,title,body,status,reviewed_at`,
+      where id=$3 returning id,title,body,status,reviewed_at,created_by`,
     [status, req.user.id, req.params.id]
   );
   if (!rows.length) throw new ApiError(404, 'Announcement not found');
+  if (rows[0].status === 'published') {
+    const author = await pool.query('select department_id,batch,section from users where id=$1', [rows[0].created_by]);
+    if (author.rows[0]) {
+      void notifyCrBatch({ departmentId: author.rows[0].department_id, batch: author.rows[0].batch, section: author.rows[0].section, title: rows[0].title, body: rows[0].body, id: rows[0].id });
+    }
+  }
   res.json({ announcement: rows[0] });
 });
 
