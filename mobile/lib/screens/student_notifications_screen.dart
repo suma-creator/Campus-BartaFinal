@@ -22,10 +22,12 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final requests = <Future<dynamic>>[
         ApiClient.get('/notices'),
@@ -39,6 +41,10 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
       final updates = results[1] is Map
           ? (results[1]['announcements'] as List? ?? const [])
           : const [];
+      final assignments = widget.includeAssignments && results.length > 2 && results[2] is Map
+          ? (results[2]['assignments'] as List? ?? const [])
+          : const [];
+
       final combined = <Map<String, dynamic>>[
         for (final item in notices)
           if (item is Map)
@@ -76,11 +82,20 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
         final bd = DateTime.tryParse(b['date']?.toString() ?? '') ?? DateTime(2000);
         return bd.compareTo(ad);
       });
-      if (mounted) setState(() => _items = combined);
+      if (mounted) {
+        setState(() {
+          _items = combined;
+          _loading = false;
+          _error = null;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -94,7 +109,7 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: const Text('Notifications & Updates'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -137,14 +152,15 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
                           itemCount: _items.length,
                           itemBuilder: (context, index) {
                             final item = _items[index];
+                            final kind = item['kind'];
                             return Card(
                               margin: const EdgeInsets.only(bottom: 10),
                               child: ListTile(
                                 contentPadding: const EdgeInsets.all(14),
                                 leading: CircleAvatar(
-                                  child: Icon(item['kind'] == 'Update from your CR'
+                                  child: Icon(kind == 'Update from your CR'
                                       ? Icons.record_voice_over_outlined
-                                      : item['kind'] == 'Assignment'
+                                      : kind == 'Assignment'
                                           ? Icons.assignment_outlined
                                           : Icons.campaign_outlined),
                                 ),
@@ -156,7 +172,7 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
                                     children: [
                                       Text(item['body']),
                                       const SizedBox(height: 8),
-                                      Text('${item['kind']} • ${item['author']}',
+                                      Text('$kind • ${item['author']}',
                                           style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                                       if (_date(item['date']).isNotEmpty)
                                         Text(_date(item['date']), style: Theme.of(context).textTheme.bodySmall),
