@@ -1775,6 +1775,16 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                   onTap: _openAssignments,
                 ),
                 _StudentActionTile(
+                  icon: Icons.campaign_outlined,
+                  label: _tr(context, 'Updates'),
+                  onTap: _openCrAnnouncements,
+                ),
+                _StudentActionTile(
+                  icon: Icons.notifications_active_outlined,
+                  label: _tr(context, 'Notifications'),
+                  onTap: _openTeacherNotifications,
+                ),
+                _StudentActionTile(
                   icon: Icons.settings_outlined,
                   label: _tr(context, 'Settings'),
                   onTap: () => _openSettings(context, widget.user, widget.onLogout),
