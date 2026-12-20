@@ -1,35 +1,75 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'api_client.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Notification payloads are displayed by Android while the app is in background.
-  // Keep this handler top-level so Flutter can invoke it in a background isolate.
+  // Android displays FCM notification payloads while the app is backgrounded.
 }
 
 class PushNotificationService {
   PushNotificationService._();
 
+  static final FlutterLocalNotificationsPlugin _local =
+      FlutterLocalNotificationsPlugin();
+  static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
+    'campus_barta_updates',
+    'Campus Barta updates',
+    description: 'Academic notices and class announcements',
+    importance: Importance.high,
+  );
+
   static StreamSubscription<String>? _tokenSubscription;
   static StreamSubscription<RemoteMessage>? _messageSubscription;
+  static StreamSubscription<RemoteMessage>? _openedSubscription;
 
   static Future<void> initialize() async {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
+    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    await _local.initialize(
+      const InitializationSettings(android: androidSettings),
+      onDidReceiveNotificationResponse: (response) {
+        debugPrint('Local notification opened: ${response.payload ?? ''}');
+      },
+    );
+    await _local
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(_channel);
+
     await FirebaseMessaging.instance.setAutoInitEnabled(true);
 
-    _messageSubscription ??= FirebaseMessaging.onMessage.listen((message) {
-      // Foreground message handling is intentionally kept separate from the
-      // in-app notification feed; a local notification UI will be added next.
-      debugPrint('FCM foreground message received: ${message.messageId}');
+    _messageSubscription ??= FirebaseMessaging.onMessage.listen((message) async {
+      final notification = message.notification;
+      if (notification == null) return;
+      final payload = jsonEncode(message.data);
+      await _local.show(
+        message.messageId.hashCode,
+        notification.title ?? 'Campus Barta',
+        notification.body ?? '',
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channel.id,
+            _channel.name,
+            channelDescription: _channel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@mipmap/ic_launcher',
+          ),
+        ),
+        payload: payload,
+      );
     });
 
-    FirebaseMessaging.onMessageOpenedApp.listen((message) {
-      debugPrint('FCM notification opened: ${message.messageId}');
+    _openedSubscription ??=
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      debugPrint('FCM notification opened: ${message.data}');
     });
 
     _tokenSubscription ??=
@@ -59,8 +99,6 @@ class PushNotificationService {
         body: {'token': token, 'platform': defaultTargetPlatform.name},
       );
     } catch (error) {
-      // Token refresh can happen before login or while offline. A later
-      // authenticated registration will retry.
       debugPrint('FCM token registration deferred: $error');
     }
   }
@@ -78,5 +116,6 @@ class PushNotificationService {
   static Future<void> dispose() async {
     await _tokenSubscription?.cancel();
     await _messageSubscription?.cancel();
+    await _openedSubscription?.cancel();
   }
 }
