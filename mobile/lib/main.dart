@@ -8,6 +8,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
 import 'screens/change_password_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/student_assignments_screen.dart';
+import 'screens/student_notifications_screen.dart';
+import 'screens/notice_board_screen.dart';
+import 'screens/cr_announcements_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/api_client.dart';
 import 'services/app_localizations.dart';
@@ -88,6 +92,8 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
   void initState() {
     super.initState();
     _initialUser = _loadInitialUser();
+    PushNotificationService.onNotificationTap = _handleNotificationTap;
+    unawaited(PushNotificationService.handleInitialMessage());
     if (widget.startupError == null) {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
         (state) {
@@ -114,6 +120,17 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
         },
       );
     }
+  }
+
+  void _handleNotificationTap(Map<String, dynamic> data) {
+    final screen = data['screen']?.toString();
+    final Widget page = switch (screen) {
+      'assignments' => const StudentAssignmentsScreen(),
+      'notices' => const NoticeBoardScreen(isAdmin: false),
+      'class_updates' => const CrAnnouncementsScreen(userRole: 'student'),
+      _ => const StudentNotificationsScreen(),
+    };
+    navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => page));
   }
 
   @override
