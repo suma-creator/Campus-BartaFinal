@@ -17,7 +17,7 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen>{
   courses=(r[0]['courses'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
   items=(r[1]['assignments'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList();
   if(mounted)setState(()=>loading=false);
- }catch(e){if(mounted)setState(()=>{loading=false,error=e.toString()});}}
+ }catch(e){if(mounted)setState(() { loading=false; error=e.toString(); });}}
  Future<void> _chooseFile() async {final r=await FilePicker.platform.pickFiles(withData:true,type:FileType.custom,allowedExtensions:['pdf','doc','docx','jpg','jpeg','png']);if(r!=null&&mounted)setState(()=>file=r.files.single);}
  Future<void> _create() async {
   if(courseId==null||batch==null||title.text.trim().length<3||deadline==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Course, title and deadline are required')));return;}
@@ -38,7 +38,7 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen>{
    padding:EdgeInsets.fromLTRB(18,8,18,MediaQuery.of(ctx).viewInsets.bottom+20),
    child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
     const Text('Create assignment',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-    DropdownButtonFormField<String>(value:courseId+'|'+batch!,decoration:const InputDecoration(labelText:'Assigned course'),items:courses.map((c)=>DropdownMenuItem(value:c['course_id'].toString()+'|'+c['batch'].toString(),child:Text(c['code'].toString()+' · '+c['batch'].toString()))).toList(),onChanged:(v){if(v!=null){final p=v.split('|');setSheet(()=>{courseId=p[0],batch=p[1]});}}),
+    DropdownButtonFormField<String>(value:courseId+'|'+batch!,decoration:const InputDecoration(labelText:'Assigned course'),items:courses.map((c)=>DropdownMenuItem(value:c['course_id'].toString()+'|'+c['batch'].toString(),child:Text(c['code'].toString()+' · '+c['batch'].toString()))).toList(),onChanged:(v){if(v!=null){final p=v.split('|');setSheet(() { courseId=p[0]; batch=p[1]; });}}),
     TextField(controller:title,decoration:const InputDecoration(labelText:'Assignment title')),
     TextField(controller:instructions,maxLines:3,decoration:const InputDecoration(labelText:'Instructions (optional)')),
     ListTile(contentPadding:EdgeInsets.zero,title:Text('Deadline: '+deadline!.toLocal().toString()),trailing:const Icon(Icons.calendar_month),onTap:()async{final d=await showDatePicker(context:ctx,firstDate:DateTime.now(),lastDate:DateTime.now().add(const Duration(days:365)),initialDate:deadline!);if(d==null)return;final t=await showTimePicker(context:ctx,initialTime:TimeOfDay.fromDateTime(deadline!));if(t!=null)setSheet(()=>deadline=DateTime(d.year,d.month,d.day,t.hour,t.minute));}),
