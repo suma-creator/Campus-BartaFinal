@@ -47,7 +47,7 @@ async function requireAuth(req, res, next, options = {}) {
   const { rows } = await pool.query(
     `SELECT id, email, name, role, status, login_id, must_change_password, deleted_at, department_id, batch, section, current_semester
      FROM public.users
-     WHERE id = $1`,
+     WHERE auth_user_id = $1`,
     [authUser.id]
   );
 

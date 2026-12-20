@@ -1,5 +1,5 @@
 const crypto = require('node:crypto');
-const { createAccount } = require('../services/accountService');
+const { createAccount, deleteSupabaseUser } = require('../services/accountService');
 // Administrator / Controller of Examination. Mounted at /api/admin for role = admin.
 // There is deliberately NO route that lets an admin edit marks: they review, publish,
 // or authorise a correction (which reopens the sheet for the teacher/examiner).
@@ -599,7 +599,7 @@ router.post('/courses/:id/deactivate', async (req, res) => {
   res.json({ ok: true, course: changed });
 });
 
-// Account management. Deleted accounts are soft-deleted and remain in academic history.
+// Account management. Login identities are permanently deleted while academic identities remain.
 router.get('/users', async (req, res) => {
   const role = req.query.role;
   const includeDeleted = req.query.include_deleted === 'true';
@@ -608,7 +608,8 @@ router.get('/users', async (req, res) => {
   }
   const { rows } = await pool.query(
     `select id, login_id, name, email, role, status, batch, department_id,
-            deleted_at, deleted_by, created_at
+            deleted_at, deleted_by, created_at,
+            (deleted_at is not null and auth_user_id is null and email is null) as permanently_deleted
        from users
       where role in ('student', 'teacher')
         and ($1::user_role is null or role=$1::user_role)
@@ -619,61 +620,82 @@ router.get('/users', async (req, res) => {
   res.json({ users: rows });
 });
 
-router.post('/users/:id/soft-delete', async (req, res) => {
+router.post('/users/:id/permanent-delete', async (req, res) => {
   const userId = req.params.id;
   if (!COURSE_UUID.test(userId)) throw new ApiError(400, 'Invalid user ID');
-  const deleted = await withTx(async (client) => {
-    const previous = await client.query(
-      `select id, login_id, name, role, status, deleted_at
+
+  // Disable first; retry is safe if Supabase Auth is temporarily unavailable.
+  const account = await withTx(async (client) => {
+    const found = await client.query(
+      `select id, login_id, role, status, deleted_at, auth_user_id
          from users where id=$1 for update`,
       [userId]
     );
-    const account = previous.rows[0];
-    if (!account || !['student', 'teacher'].includes(account.role)) {
+    const row = found.rows[0];
+    if (!row || !['student', 'teacher'].includes(row.role)) {
       throw new ApiError(404, 'Student or teacher account not found');
     }
-    if (account.deleted_at) return { ...account, unchanged: true };
-    const result = await client.query(
-      `update users
-          set deleted_at=now(), deleted_by=$2, status='disabled',
-              token_version=token_version+1
-        where id=$1
-        returning id, login_id, name, role, status, deleted_at, deleted_by`,
-      [userId, req.user.id]
-    );
-    await audit(client, req.user.id, `account.${account.role}.soft_delete`,
-      'user', userId, account, result.rows[0]);
-    return result.rows[0];
+    if (!row.deleted_at) {
+      await client.query(
+        `update users
+            set deleted_at=now(), deleted_by=$2, status='disabled',
+                token_version=token_version+1
+          where id=$1`,
+        [userId, req.user.id]
+      );
+    }
+    return row;
   });
-  res.json({ ok: true, user: deleted });
-});
 
-router.post('/users/:id/restore', async (req, res) => {
-  const userId = req.params.id;
-  if (!COURSE_UUID.test(userId)) throw new ApiError(400, 'Invalid user ID');
-  const restored = await withTx(async (client) => {
-    const previous = await client.query(
-      `select id, login_id, name, role, status, deleted_at
+  if (account.auth_user_id) {
+    const removed = await deleteSupabaseUser(account.auth_user_id);
+    if (!removed) {
+      throw new ApiError(502, 'Login is disabled, but Supabase account deletion is pending. Retry permanent deletion.');
+    }
+  }
+
+  const finalized = await withTx(async (client) => {
+    const locked = await client.query(
+      `select id, login_id, role, deleted_at, auth_user_id
          from users where id=$1 for update`,
       [userId]
     );
-    const account = previous.rows[0];
-    if (!account || !['student', 'teacher'].includes(account.role) || !account.deleted_at) {
-      throw new ApiError(404, 'Deleted student or teacher account not found');
-    }
-    const result = await client.query(
-      `update users
-          set deleted_at=null, deleted_by=null, status='active',
-              token_version=token_version+1
+    const row = locked.rows[0];
+    if (!row || !row.deleted_at) throw new ApiError(409, 'Account deletion was not initialized');
+
+    // Preserve the stable academic identity and its foreign keys.
+    await client.query('delete from public.faculty where id=$1', [userId]);
+    await client.query('delete from public.teacher_profiles where user_id=$1', [userId]);
+    await client.query('delete from public.push_device_tokens where user_id=$1', [userId]);
+
+    await client.query("select set_config('app.allow_audit_redaction', 'on', true)");
+    await client.query(
+      `update public.audit_logs
+          set old_value = case when jsonb_typeof(old_value)='object'
+                               then old_value - 'email' - 'phone' - 'room' - 'education' - 'research_interests' - 'office_hours'
+                               else old_value end,
+              new_value = case when jsonb_typeof(new_value)='object'
+                               then new_value - 'email' - 'phone' - 'room' - 'education' - 'research_interests' - 'office_hours'
+                               else new_value end
+        where entity_id=$1`,
+      [userId]
+    );
+
+    const updated = await client.query(
+      `update public.users
+          set auth_user_id=null, email=null, status='disabled',
+              must_change_password=false, token_version=token_version+1
         where id=$1
         returning id, login_id, name, role, status, deleted_at, deleted_by`,
       [userId]
     );
-    await audit(client, req.user.id, `account.${account.role}.restore`,
-      'user', userId, account, result.rows[0]);
-    return result.rows[0];
+    await audit(client, req.user.id, `account.${row.role}.permanent_delete`,
+      'user', userId, null,
+      { login_id: row.login_id, academic_identity_preserved: true, auth_identity_deleted: true });
+    return updated.rows[0];
   });
-  res.json({ ok: true, user: restored });
+
+  res.json({ ok: true, user: finalized, permanent: true });
 });
 
 // Account lifecycle controls. Disabled accounts are rejected by requireAuth on every API request.
@@ -725,7 +747,7 @@ router.post('/users/:id/reset-password', async (req, res) => {
   if (!uuid.test(userId)) throw new ApiError(400, 'Invalid user ID');
 
   const { rows } = await pool.query(
-    "select id, role, login_id from users where id=$1 and status='active' and deleted_at is null and role in ('student', 'teacher')",
+    "select id, auth_user_id, role, login_id from users where id=$1 and auth_user_id is not null and status='active' and deleted_at is null and role in ('student', 'teacher')",
     [userId]
   );
   const account = rows[0];
@@ -740,7 +762,7 @@ router.post('/users/:id/reset-password', async (req, res) => {
   // external update fails, the existing password can only enter password-change flow.
   await pool.query('update users set must_change_password=true where id=$1', [userId]);
 
-  const response = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+  const response = await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(account.auth_user_id)}`, {
     method: 'PUT',
     headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ password: temporaryPassword })

@@ -49,39 +49,66 @@ class _AdminAccountManagementScreenState
     }
   }
 
-  Future<void> _changeDeletion(Map<String, dynamic> user, bool restore) async {
+  Future<void> _permanentlyDelete(Map<String, dynamic> user) async {
     final name = user['name']?.toString() ?? 'this account';
+    final confirmation = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(restore ? 'Restore account?' : 'Soft delete account?'),
-        content: Text(
-          restore
-              ? 'Restore $name? The account will become active again.'
-              : 'Delete $name? The account will be disabled and hidden, but academic records will be preserved. You can restore it later.',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Permanently delete login account?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Delete the login account for $name permanently? The official name, Student/Teacher ID and academic history (results, marks, GPA/CGPA, attendance and assignments) will remain. Email, contact/profile details and the old login identity will be deleted. The old account cannot be restored.',
+              ),
+              const SizedBox(height: 12),
+              const Text('Type DELETE to confirm.'),
+              const SizedBox(height: 8),
+              TextField(
+                controller: confirmation,
+                autofocus: true,
+                onChanged: (_) => setDialogState(() {}),
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  hintText: 'DELETE',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: confirmation.text.trim() == 'DELETE'
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: const Text('Permanently delete'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(restore ? 'Restore' : 'Delete'),
-          ),
-        ],
       ),
     );
+    confirmation.dispose();
     if (confirmed != true) return;
 
     try {
       await ApiClient.post(
-        '/admin/users/${user['id']}/${restore ? 'restore' : 'soft-delete'}',
+        '/admin/users/${user['id']}/permanent-delete',
         body: const {},
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(restore ? 'Account restored.' : 'Account soft-deleted.')),
+        const SnackBar(
+          content: Text('Login deleted permanently. Academic records preserved.'),
+        ),
       );
       await _loadUsers();
     } catch (error) {
@@ -89,6 +116,7 @@ class _AdminAccountManagementScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(error.toString())),
         );
+        await _loadUsers();
       }
     }
   }
@@ -161,11 +189,14 @@ class _AdminAccountManagementScreenState
                           itemBuilder: (context, index) {
                             final user = _users[index];
                             final deleted = user['deleted_at'] != null;
+                            final permanentlyDeleted = user['permanently_deleted'] == true;
                             final subtitle = [
                               user['login_id']?.toString() ?? '',
                               user['email']?.toString() ?? '',
                               if (user['batch'] != null) user['batch'].toString(),
-                              deleted ? 'Deleted account' : user['status']?.toString() ?? '',
+                              deleted
+                                  ? (permanentlyDeleted ? 'Login permanently deleted · academic record retained' : 'Deletion pending · retry required')
+                                  : user['status']?.toString() ?? '',
                             ].where((value) => value.isNotEmpty).join(' • ');
                             return Card(
                               child: ListTile(
@@ -174,14 +205,16 @@ class _AdminAccountManagementScreenState
                                 ),
                                 title: Text(user['name']?.toString() ?? 'Unnamed account'),
                                 subtitle: Text(subtitle),
-                                trailing: IconButton(
-                                  tooltip: deleted ? 'Restore account' : 'Soft delete account',
-                                  icon: Icon(
-                                    deleted ? Icons.restore : Icons.delete_outline,
-                                    color: deleted ? Colors.green : Theme.of(context).colorScheme.error,
-                                  ),
-                                  onPressed: () => _changeDeletion(user, deleted),
-                                ),
+                                trailing: permanentlyDeleted
+                                    ? const Icon(Icons.lock_outline, color: Colors.grey)
+                                    : IconButton(
+                                        tooltip: deleted ? 'Retry permanent deletion' : 'Permanently delete login',
+                                        icon: Icon(
+                                          deleted ? Icons.refresh : Icons.delete_forever_outlined,
+                                          color: Theme.of(context).colorScheme.error,
+                                        ),
+                                        onPressed: () => _permanentlyDelete(user),
+                                      ),
                               ),
                             );
                           },

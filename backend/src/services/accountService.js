@@ -134,7 +134,8 @@ async function deleteSupabaseUser(userId) {
       }
     );
 
-    return response.ok;
+    // A 404 means the Auth identity was already deleted; finalization is safe to retry.
+    return response.ok || response.status === 404;
   } catch (error) {
     console.error(
       'Supabase Auth rollback failed:',
@@ -222,20 +223,37 @@ async function createAccount(body, role, actorId) {
     };
   }
 
-  // Check duplicate account before creating Supabase Auth user.
+  // A permanently deleted identity may be linked to a brand-new Auth UUID.
+  // All official academic identity fields must match before relinking.
   const existing = await pool.query(
-    `SELECT id
+    `SELECT id, login_id, email, name, role, status, deleted_at,
+            auth_user_id, department_id, batch, section, current_semester
        FROM public.users
-      WHERE login_id = $1 OR email = $2
+      WHERE lower(trim(login_id)) = lower(trim($1))
+         OR lower(trim(email)) = lower(trim($2))
       LIMIT 1`,
     [common.login_id, common.email]
   );
+  const prior = existing.rows[0] || null;
+  let relinkIdentity = false;
 
-  if (existing.rows.length) {
-    throw new ApiError(
-      409,
-      'Login ID or email already exists'
-    );
+  if (prior) {
+    const sameName = String(prior.name || '').trim().toLowerCase() === common.name.toLowerCase();
+    const sameDepartment = prior.department_id === common.department_id;
+    const sameStudentBatch = role !== 'student' || String(prior.batch || '') === String(extra.batch || '');
+    const eligibleForRelink =
+      prior.login_id.toLowerCase() === common.login_id.toLowerCase() &&
+      prior.email == null &&
+      prior.auth_user_id == null &&
+      prior.deleted_at != null &&
+      prior.status === 'disabled' &&
+      prior.role === role &&
+      sameName && sameDepartment && sameStudentBatch;
+
+    if (!eligibleForRelink) {
+      throw new ApiError(409, 'Login ID or email already exists, or the academic identity details do not match');
+    }
+    relinkIdentity = true;
   }
 
   // Create a confirmed Supabase Auth user with a one-time temporary password.
@@ -251,38 +269,60 @@ async function createAccount(body, role, actorId) {
 
   try {
     await withTx(async (c) => {
-      await c.query(
-        `INSERT INTO public.users
-          (id, login_id, email, name, role, status,
-           department_id, batch, section, current_semester,
-           must_change_password)
-         VALUES
-          ($1, $2, $3, $4, $5, 'active',
-           $6, $7, $8, $9, $10)`,
-        [
-          authUser.id,
-          common.login_id,
-          common.email,
-          common.name,
-          role,
-          common.department_id,
-          role === 'student' ? extra.batch : null,
-          role === 'student' ? extra.section : null,
-          role === 'student'
-            ? extra.current_semester
-            : null,
-          true
-        ]
-      );
+      let identityId;
+      if (relinkIdentity) {
+        const linked = await c.query(
+          `UPDATE public.users
+              SET auth_user_id=$2, email=$3, status='active',
+                  deleted_at=NULL, deleted_by=NULL,
+                  token_version=token_version+1, must_change_password=true
+            WHERE id=$1 AND deleted_at IS NOT NULL
+              AND auth_user_id IS NULL AND email IS NULL
+            RETURNING id`,
+          [prior.id, authUser.id, common.email]
+        );
+        if (!linked.rows[0]) {
+          throw new ApiError(409, 'This academic identity has already been linked to another account');
+        }
+        identityId = linked.rows[0].id;
+      } else {
+        const inserted = await c.query(
+          `INSERT INTO public.users
+            (auth_user_id, login_id, email, name, role, status,
+             department_id, batch, section, current_semester,
+             must_change_password)
+           VALUES
+            ($1, $2, $3, $4, $5, 'active',
+             $6, $7, $8, $9, $10)
+           RETURNING id`,
+          [
+            authUser.id,
+            common.login_id,
+            common.email,
+            common.name,
+            role,
+            common.department_id,
+            role === 'student' ? extra.batch : null,
+            role === 'student' ? extra.section : null,
+            role === 'student' ? extra.current_semester : null,
+            true
+          ]
+        );
+        identityId = inserted.rows[0].id;
+      }
 
       if (role === 'teacher') {
         await c.query(
           `INSERT INTO public.faculty
             (id, name, designation, email, phone, room,
              department_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ON CONFLICT (id) DO UPDATE SET
+             name=EXCLUDED.name, designation=EXCLUDED.designation,
+             email=EXCLUDED.email, phone=EXCLUDED.phone,
+             room=EXCLUDED.room, department_id=EXCLUDED.department_id`,
           [
-            authUser.id,
+            identityId,
             common.name,
             extra.designation,
             common.email,
@@ -296,16 +336,16 @@ async function createAccount(body, role, actorId) {
       await audit(
         c,
         actorId,
-        `account.${role}.create`,
+        relinkIdentity ? `account.${role}.relink` : `account.${role}.create`,
         'user',
-        authUser.id,
+        identityId,
         null,
         {
           login_id: common.login_id,
-          email: common.email,
           name: common.name,
           role,
-          department_id: common.department_id
+          department_id: common.department_id,
+          relinked_existing_identity: relinkIdentity
         }
       );
     });
@@ -339,12 +379,13 @@ async function createAccount(body, role, actorId) {
   }
 
   return {
-    id: authUser.id,
+    id: prior?.id || authUser.id,
     login_id: common.login_id,
     email: common.email,
     name: common.name,
     role,
     status: 'active',
+    relinked_existing_identity: relinkIdentity,
     must_change_password: true,
     temporary_password: temporaryPassword,
     department_id: common.department_id,
@@ -362,4 +403,4 @@ async function createAccount(body, role, actorId) {
   };
 }
 
-module.exports = { createAccount };
+module.exports = { createAccount, deleteSupabaseUser };
