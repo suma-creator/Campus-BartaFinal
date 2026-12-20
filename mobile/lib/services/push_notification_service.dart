@@ -28,6 +28,10 @@ class PushNotificationService {
   static StreamSubscription<String>? _tokenSubscription;
   static StreamSubscription<RemoteMessage>? _messageSubscription;
   static StreamSubscription<RemoteMessage>? _openedSubscription;
+  static bool _initialized = false;
+
+  /// The app supplies navigation so this service stays independent of screens.
+  static void Function(Map<String, dynamic> data)? onNotificationTap;
 
   static Future<void> initialize() async {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
@@ -36,7 +40,16 @@ class PushNotificationService {
     await _local.initialize(
       settings: const InitializationSettings(android: androidSettings),
       onDidReceiveNotificationResponse: (response) {
-        debugPrint('Local notification opened: ${response.payload ?? ''}');
+        final raw = response.payload;
+        if (raw == null || raw.isEmpty) return;
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) {
+            onNotificationTap?.call(Map<String, dynamic>.from(decoded));
+          }
+        } catch (error) {
+          debugPrint('Could not read local notification payload: $error');
+        }
       },
     );
     await _local
@@ -70,11 +83,25 @@ class PushNotificationService {
 
     _openedSubscription ??=
         FirebaseMessaging.onMessageOpenedApp.listen((message) {
-      debugPrint('FCM notification opened: ${message.data}');
+      onNotificationTap?.call(Map<String, dynamic>.from(message.data));
     });
 
     _tokenSubscription ??=
         FirebaseMessaging.instance.onTokenRefresh.listen(_registerToken);
+    _initialized = true;
+  }
+
+  /// Handles an FCM notification that launched the app from a terminated state.
+  static Future<void> handleInitialMessage() async {
+    if (!_initialized) return;
+    try {
+      final message = await FirebaseMessaging.instance.getInitialMessage();
+      if (message != null) {
+        onNotificationTap?.call(Map<String, dynamic>.from(message.data));
+      }
+    } catch (error) {
+      debugPrint('Could not read initial FCM notification: $error');
+    }
   }
 
   static Future<void> requestPermissionAndRegister() async {
@@ -124,5 +151,6 @@ class PushNotificationService {
     await _tokenSubscription?.cancel();
     await _messageSubscription?.cancel();
     await _openedSubscription?.cancel();
+    _initialized = false;
   }
 }
