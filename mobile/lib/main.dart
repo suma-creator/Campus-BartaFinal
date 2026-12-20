@@ -91,8 +91,11 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
     if (widget.startupError == null) {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
         (state) {
-          if (state.event == AuthChangeEvent.signedIn ||
-              state.event == AuthChangeEvent.initialSession) {
+          final hasSession =
+              Supabase.instance.client.auth.currentSession != null;
+          if (hasSession &&
+              (state.event == AuthChangeEvent.signedIn ||
+                  state.event == AuthChangeEvent.initialSession)) {
             unawaited(PushNotificationService.requestPermissionAndRegister());
           }
           if (!mounted) return;
