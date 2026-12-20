@@ -31,9 +31,9 @@ class PushNotificationService {
   static Future<void> initialize() async {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings('ic_launcher');
     await _local.initialize(
-      const InitializationSettings(android: androidSettings),
+      settings: const InitializationSettings(android: androidSettings),
       onDidReceiveNotificationResponse: (response) {
         debugPrint('Local notification opened: ${response.payload ?? ''}');
       },
@@ -50,10 +50,10 @@ class PushNotificationService {
       if (notification == null) return;
       final payload = jsonEncode(message.data);
       await _local.show(
-        message.messageId.hashCode,
-        notification.title ?? 'Campus Barta',
-        notification.body ?? '',
-        NotificationDetails(
+        id: message.messageId.hashCode,
+        title: notification.title ?? 'Campus Barta',
+        body: notification.body ?? '',
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _channel.id,
             _channel.name,
