@@ -85,7 +85,16 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
   Future<AppUser?> _loadInitialUser() async {
     final userFuture = AuthService.savedUser();
     await Future<void>.delayed(const Duration(milliseconds: 1100));
-    return userFuture;
+    final user = await userFuture;
+
+    // Existing signed-in users may open the app without logging in again.
+    // Register their FCM token silently if notification permission was
+    // already granted on this device.
+    if (user != null) {
+      unawaited(PushNotificationService.registerIfPermissionGranted());
+    }
+
+    return user;
   }
 
   @override
