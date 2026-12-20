@@ -107,8 +107,8 @@ async function notifyNoticeAudience(notice) {
       params
     );
     await sendToUsers(rows.map((row) => row.id), {
-      title: notice.title,
-      body: notice.body,
+      title: 'New official notice',
+      body: 'A new official notice is available. Open Campus Barta to read it.',
     }, { type: 'notice', id: notice.id, screen: 'notices' });
   } catch (error) {
     console.error('Notice push targeting failed:', error.message);
@@ -124,7 +124,10 @@ async function notifyCrBatch({ departmentId, batch, section, title, body, id }) 
           and coalesce(section,'')=coalesce($3,'')`,
       [departmentId, batch, section || null]
     );
-    await sendToUsers(rows.map((row) => row.id), { title, body }, {
+    await sendToUsers(rows.map((row) => row.id), {
+      title: 'New class update',
+      body: 'A new class update is available. Open Campus Barta to read it.',
+    }, {
       type: 'cr_announcement', id, screen: 'class_updates',
     });
   } catch (error) {
