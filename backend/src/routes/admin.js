@@ -683,7 +683,7 @@ router.post('/users/:id/permanent-delete', async (req, res) => {
 
     const updated = await client.query(
       `update public.users
-          set auth_user_id=null, email=null, status='disabled',
+          set auth_user_id=null, email=null, password_hash=null, status='disabled',
               must_change_password=false, token_version=token_version+1
         where id=$1
         returning id, login_id, name, role, status, deleted_at, deleted_by`,
