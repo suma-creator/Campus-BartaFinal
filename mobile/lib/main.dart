@@ -22,19 +22,38 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp();
-  await PushNotificationService.initialize();
+  String? startupError;
 
-  await Supabase.initialize(
-    url: supabaseUrl,
-    publishableKey: supabaseAnonKey,
-    authOptions: const FlutterAuthClientOptions(
-      authFlowType: AuthFlowType.implicit,
-    ),
-  );
+  // Firebase and push notifications are optional for opening the app.
+  // A push setup problem must never prevent the login screen from appearing.
+  try {
+    await Firebase.initializeApp();
+    try {
+      await PushNotificationService.initialize();
+    } catch (error, stack) {
+      debugPrint('Push notification initialization failed: $error');
+      debugPrintStack(stackTrace: stack);
+    }
+  } catch (error, stack) {
+    debugPrint('Firebase initialization failed: $error');
+    debugPrintStack(stackTrace: stack);
+  }
 
-  await themeController.load();
-  await languageController.load();
+  try {
+    await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabaseAnonKey,
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+      ),
+    );
+    await themeController.load();
+    await languageController.load();
+  } catch (error, stack) {
+    startupError = error.toString();
+    debugPrint('Campus Barta startup failed: $error');
+    debugPrintStack(stackTrace: stack);
+  }
 
   ApiClient.onSessionExpired = () {
     navigatorKey.currentState?.pushAndRemoveUntil(
@@ -43,11 +62,13 @@ Future<void> main() async {
     );
   };
 
-  runApp(const CampusBartaApp());
+  runApp(CampusBartaApp(startupError: startupError));
 }
 
 class CampusBartaApp extends StatefulWidget {
-  const CampusBartaApp({super.key});
+  const CampusBartaApp({super.key, this.startupError});
+
+  final String? startupError;
 
   @override
   State<CampusBartaApp> createState() => _CampusBartaAppState();
@@ -67,24 +88,24 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
   void initState() {
     super.initState();
     _initialUser = _loadInitialUser();
-    // Supabase Flutter processes invitation deep links and emits signedIn.
-    // Rebuild the app so the restored invited profile opens password setup.
-    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
-      (state) {
-        if (state.event == AuthChangeEvent.signedIn ||
-            state.event == AuthChangeEvent.initialSession) {
-          unawaited(PushNotificationService.requestPermissionAndRegister());
-        }
-        if (!mounted) return;
-        if (state.event == AuthChangeEvent.signedIn ||
-            state.event == AuthChangeEvent.initialSession ||
-            state.event == AuthChangeEvent.passwordRecovery) {
-          setState(() {
-            _initialUser = AuthService.savedUser();
-          });
-        }
-      },
-    );
+    if (widget.startupError == null) {
+      _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+        (state) {
+          if (state.event == AuthChangeEvent.signedIn ||
+              state.event == AuthChangeEvent.initialSession) {
+            unawaited(PushNotificationService.requestPermissionAndRegister());
+          }
+          if (!mounted) return;
+          if (state.event == AuthChangeEvent.signedIn ||
+              state.event == AuthChangeEvent.initialSession ||
+              state.event == AuthChangeEvent.passwordRecovery) {
+            setState(() {
+              _initialUser = AuthService.savedUser();
+            });
+          }
+        },
+      );
+    }
   }
 
   @override
@@ -105,7 +126,6 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
               title: 'Campus Barta',
               navigatorKey: navigatorKey,
               debugShowCheckedModeBanner: false,
-              builder: (context, child) => child ?? const SizedBox.shrink(),
               theme: AppTheme.light,
               darkTheme: AppTheme.dark,
               themeMode: themeController.mode,
@@ -117,13 +137,14 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              home: FutureBuilder<AppUser?>(
+              home: widget.startupError != null
+                  ? _StartupErrorScreen(message: widget.startupError!)
+                  : FutureBuilder<AppUser?>(
                       future: _initialUser,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
                           return const CstuSplashScreen();
                         }
-
                         if (snapshot.hasError) {
                           return Scaffold(
                             body: Center(
@@ -134,13 +155,15 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                                   children: [
                                     const Icon(Icons.wifi_off, size: 48),
                                     const SizedBox(height: 16),
-                                    Text(AppLocalizations.of(context).unableToConnect,
-                                        textAlign: TextAlign.center),
+                                    Text(
+                                      AppLocalizations.of(context).unableToConnect,
+                                      textAlign: TextAlign.center,
+                                    ),
                                     const SizedBox(height: 16),
                                     ElevatedButton(
                                       onPressed: () => setState(() {
-                            _initialUser = _loadInitialUser();
-                          }),
+                                        _initialUser = _loadInitialUser();
+                                      }),
                                       child: Text(AppLocalizations.of(context).retry),
                                     ),
                                   ],
@@ -149,7 +172,6 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                             ),
                           );
                         }
-
                         final user = snapshot.data;
                         if (user == null) return const LoginScreen();
                         return user.mustChangePassword
@@ -165,3 +187,41 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
   }
 }
 
+class _StartupErrorScreen extends StatelessWidget {
+  const _StartupErrorScreen({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFFFFBF2),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off, size: 56, color: Color(0xFFE8A835)),
+                const SizedBox(height: 16),
+                const Text(
+                  'Campus Barta could not connect',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Please check your internet connection and try again. If the problem continues, contact the project administrator.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                SelectableText(message, textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
