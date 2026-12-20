@@ -60,3 +60,25 @@ BEGIN
   RAISE EXCEPTION 'audit_logs is append-only';
 END;
 $function$;
+
+-- Backward-compatible bridge for the short migration/deployment window:
+-- legacy code inserts users.id = auth.users.id and does not set auth_user_id.
+-- New code supplies auth_user_id explicitly and receives a generated stable users.id.
+CREATE OR REPLACE FUNCTION public.set_legacy_auth_user_id()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF NEW.auth_user_id IS NULL THEN
+    NEW.auth_user_id := NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS trg_users_legacy_auth_user_id ON public.users;
+CREATE TRIGGER trg_users_legacy_auth_user_id
+  BEFORE INSERT ON public.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_legacy_auth_user_id();
