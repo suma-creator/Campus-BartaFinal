@@ -30,6 +30,8 @@ import 'student_notifications_screen.dart';
 import 'clubs_screen.dart';
 import 'question_bank_screen.dart';
 import 'teacher_classes_screen.dart';
+import 'teacher_assignments_screen.dart';
+import 'student_assignments_screen.dart';
 
 String _tr(BuildContext context, String value) => AppLocalizations.of(context).translate(value);
 
@@ -1188,7 +1190,7 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                 _StudentActionTile(
                   icon: Icons.assignment_outlined,
                   label: _tr(context, 'Assignments'),
-                  onTap: () => _showComingSoon('Assignments'),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudentAssignmentsScreen())),
                 ),
                 _StudentActionTile(
                   icon: Icons.volume_up_outlined,
@@ -1390,6 +1392,10 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CrAnnouncementsScreen(userRole: 'teacher')));
   }
 
+  void _openAssignments() { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen())); }
+
+  void _openTeacherNotifications() { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudentNotificationsScreen())); }
+
   void _message(String feature) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(_tr(context, '$feature is not connected yet.'))),
@@ -1531,7 +1537,7 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
           ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
-            onPressed: () => _message('Notifications'),
+            onPressed: _openTeacherNotifications,
             icon: const Icon(Icons.notifications_none_rounded),
           ),
           const SizedBox(width: 4),
@@ -1765,8 +1771,8 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
                 ),
                 _StudentActionTile(
                   icon: Icons.notifications_none_outlined,
-                  label: _tr(context, 'Updates'),
-                  onTap: () => _message('Notifications'),
+                  label: _tr(context, 'Assignments'),
+                  onTap: _openAssignments,
                 ),
                 _StudentActionTile(
                   icon: Icons.settings_outlined,
