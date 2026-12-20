@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../services/api_client.dart';
 
 class StudentNotificationsScreen extends StatefulWidget {
-  const StudentNotificationsScreen({super.key});
+  final bool includeAssignments;
+  const StudentNotificationsScreen({super.key, this.includeAssignments = true});
 
   @override
   State<StudentNotificationsScreen> createState() => _StudentNotificationsScreenState();
@@ -26,11 +27,12 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
       _error = null;
     });
     try {
-      final results = await Future.wait([
+      final requests = <Future<dynamic>>[
         ApiClient.get('/notices'),
         ApiClient.get('/cr-announcements'),
-        ApiClient.get('/assignments/student'),
-      ]);
+        if (widget.includeAssignments) ApiClient.get('/assignments/student'),
+      ];
+      final results = await Future.wait(requests);
       final notices = results[0] is Map
           ? (results[0]['notices'] as List? ?? const [])
           : const [];
