@@ -33,6 +33,9 @@ app.use('/api/routine', requireAuth, require('./routes/routine'));
 // Authenticated device registration for Firebase Cloud Messaging.
 app.use('/api/push-tokens', requireAuth, require('./routes/push-tokens'));
 
+// Teacher assignments, student submissions and assignment file access.
+app.use('/api/assignments', requireAuth, require('./routes/assignments'));
+
 // Authenticated notice and CR announcement feeds.
 app.use('/api/notices', requireAuth, require('./routes/notices'));
 app.use('/api/cr-announcements', requireAuth, require('./routes/cr-announcements'));
