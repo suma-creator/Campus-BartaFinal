@@ -29,6 +29,7 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
       final results = await Future.wait([
         ApiClient.get('/notices'),
         ApiClient.get('/cr-announcements'),
+        ApiClient.get('/assignments/student'),
       ]);
       final notices = results[0] is Map
           ? (results[0]['notices'] as List? ?? const [])
@@ -46,6 +47,16 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
               'author': item['author_name']?.toString() ?? 'Campus Barta',
               'date': item['published_at'] ?? item['created_at'],
               'pinned': item['is_pinned'] == true,
+            },
+        for (final item in assignments)
+          if (item is Map)
+            {
+              'title': item['title']?.toString() ?? 'New assignment',
+              'body': 'Deadline: ${item['deadline'] ?? 'Not specified'}',
+              'kind': 'Assignment',
+              'author': item['course_title']?.toString() ?? item['code']?.toString() ?? 'Teacher',
+              'date': item['published_at'],
+              'pinned': false,
             },
         for (final item in updates)
           if (item is Map && item['status'] == 'published')
@@ -131,7 +142,9 @@ class _StudentNotificationsScreenState extends State<StudentNotificationsScreen>
                                 leading: CircleAvatar(
                                   child: Icon(item['kind'] == 'Update from your CR'
                                       ? Icons.record_voice_over_outlined
-                                      : Icons.campaign_outlined),
+                                      : item['kind'] == 'Assignment'
+                                          ? Icons.assignment_outlined
+                                          : Icons.campaign_outlined),
                                 ),
                                 title: Text(item['title'], style: const TextStyle(fontWeight: FontWeight.w700)),
                                 subtitle: Padding(
