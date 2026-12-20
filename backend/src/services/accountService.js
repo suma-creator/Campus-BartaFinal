@@ -114,38 +114,44 @@ async function createSupabaseUser({ email, name, loginId, role, temporaryPasswor
 }
 
 async function deleteSupabaseUser(userId) {
-  const supabaseUrl =
-    process.env.SUPABASE_URL?.replace(/\/+$/, '');
+  const supabaseUrl = process.env.SUPABASE_URL?.replace(/\\/+$/, '');
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  const serviceKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !serviceKey) return false;
-
-  try {
-    const response = await fetch(
-      `${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(userId)}`,
-      {
-        method: 'DELETE',
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`
-        }
-      }
-    );
-
-    // A 404 means the Auth identity was already deleted; finalization is safe to retry.
-    return response.ok || response.status === 404;
-  } catch (error) {
-    console.error(
-      'Supabase Auth rollback failed:',
-      error.message
-    );
-
+  if (!supabaseUrl || !serviceKey) {
+    console.error('Supabase Auth deletion is not configured:', {
+      hasUrl: Boolean(supabaseUrl),
+      hasServiceRoleKey: Boolean(serviceKey)
+    });
     return false;
   }
-}
 
+  // Retry transient network, rate-limit, and Supabase server failures.
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(
+        supabaseUrl + '/auth/v1/admin/users/' + encodeURIComponent(userId),
+        {
+          method: 'DELETE',
+          headers: { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
+          signal: AbortSignal.timeout(10000)
+        }
+      );
+      if (response.ok || response.status === 404) return true;
+      const body = await response.json().catch(() => ({}));
+      const errorCode = body.code || body.error_code || body.error || 'unknown';
+      console.error('Supabase Auth deletion rejected:', {
+        status: response.status, code: String(errorCode).slice(0, 120), attempt
+      });
+      if (response.status < 500 && response.status !== 429) return false;
+    } catch (error) {
+      console.error('Supabase Auth deletion request failed:', {
+        name: error.name, message: error.message, attempt
+      });
+    }
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+  }
+  return false;
+}
 async function createAccount(body, role, actorId) {
   if (!['student', 'teacher'].includes(role)) {
     throw new ApiError(
