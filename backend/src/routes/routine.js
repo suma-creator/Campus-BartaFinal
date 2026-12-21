@@ -71,7 +71,7 @@ router.get('/teachers', requireRole('admin'), async (req, res) => {
 router.get('/', async (req, res) => {
   const departmentId = await departmentFor(req.user);
   const values = [departmentId];
-  let where = 'department_id=$1 and is_active=true and effective_from <= (now() at time zone 'Asia/Dhaka')::date and (effective_until is null or effective_until >= (now() at time zone 'Asia/Dhaka')::date)';
+  let where = "department_id=$1 and is_active=true and effective_from <= (now() at time zone 'Asia/Dhaka')::date and (effective_until is null or effective_until >= (now() at time zone 'Asia/Dhaka')::date)";
   if (req.user.role === 'student') {
     const semester = Number(req.user.current_semester);
     if (!Number.isInteger(semester) || semester < 1 || semester > 8) throw new ApiError(400, 'Student current semester is not set in profile');
