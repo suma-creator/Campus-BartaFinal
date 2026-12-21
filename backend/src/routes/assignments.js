@@ -1,6 +1,6 @@
 const express = require('express');
 const multer = require('multer');
-const { pool } = require('../db');
+const { pool, withTx } = require('../db');
 const { ApiError } = require('../errors');
 const { requireRole } = require('../auth');
 const { notifyAssignmentAudience } = require('../services/push-notifications');
@@ -64,6 +64,18 @@ router.get('/teacher', requireRole('teacher'), async(req,res)=>{
      left join assignment_submissions s on s.assignment_id=w.id
     where w.teacher_id=$1 group by w.id,c.code,c.title order by w.created_at desc`,[req.user.id]);
  res.json({assignments:rows});
+});
+router.delete('/:id', requireRole('teacher'), async(req,res)=>{
+ if(!uuid.test(req.params.id)) throw new ApiError(400,'Invalid assignment ID');
+ await withTx(async client=>{
+  const owned=await client.query(
+   'select id from course_assignments_work where id=$1 and teacher_id=$2 for update',
+   [req.params.id,req.user.id]);
+  if(!owned.rowCount) throw new ApiError(404,'Assignment not found');
+  // assignment_submissions.assignment_id uses ON DELETE CASCADE, so student files are removed atomically too.
+  await client.query('delete from course_assignments_work where id=$1 and teacher_id=$2',[req.params.id,req.user.id]);
+ });
+ res.json({ok:true,message:'Assignment and all student submissions were permanently deleted'});
 });
 router.get('/student', requireRole('student'), async(req,res)=>{
  const {rows}=await pool.query(
