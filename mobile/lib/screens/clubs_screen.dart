@@ -56,6 +56,51 @@ class _ClubsScreenState extends State<ClubsScreen> {
     name.dispose();category.dispose();description.dispose();mission.dispose();email.dispose();phone.dispose();howToJoin.dispose();
   }
 
+  Future<void> _viewMembers(Map<String, dynamic> club) async {
+    try {
+      final response = await ApiClient.get('/clubs/${club['id']}/members');
+      final members = (response is Map ? response['members'] : null) as List? ?? [];
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(ctx).size.height * .72,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  Expanded(child: Text('${club['name']} members', style: Theme.of(ctx).textTheme.titleLarge)),
+                  Text('${members.length}'),
+                ]),
+              ),
+              const Divider(height: 1),
+              Expanded(child: members.isEmpty
+                ? const Center(child: Text('No active members yet.'))
+                : ListView.builder(
+                    itemCount: members.length,
+                    itemBuilder: (_, index) {
+                      final member = Map<String, dynamic>.from(members[index] as Map);
+                      final batch = member['batch']?.toString() ?? '';
+                      final section = member['section']?.toString() ?? '';
+                      final group = [batch, section].where((v) => v.isNotEmpty).join(' • ');
+                      return ListTile(
+                        leading: CircleAvatar(child: Text((member['name']?.toString().isNotEmpty ?? false) ? member['name'].toString()[0] : '?')),
+                        title: Text(member['name']?.toString() ?? 'Student'),
+                        subtitle: Text(group.isEmpty ? (member['login_id']?.toString() ?? '') : group),
+                      );
+                    },
+                  )),
+            ]),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   Future<void> _toggleMembership(Map<String,dynamic> club) async {
     final id = club['id'].toString();
     try {
@@ -162,6 +207,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
             Icon(Icons.people_outline,size:18,color:Theme.of(context).colorScheme.primary),
             const SizedBox(width:6),
             Text('${c['member_count']??0} members'),
+            if(_admin) TextButton(onPressed:()=>_viewMembers(c), child:const Text('View members')),
             const Spacer(),
             if(!_admin) OutlinedButton.icon(onPressed:()=>_toggleMembership(c),icon:Icon(c['is_member']==true?Icons.logout:Icons.group_add),label:Text(c['is_member']==true?'Leave club':'Join club')),
             if(_admin) FilledButton.tonalIcon(onPressed:()=>_addEvent(c),icon:const Icon(Icons.event_available),label:const Text('Add event')),
