@@ -776,11 +776,28 @@ class _StudentDashboardState extends State<_StudentDashboard> {
   List<RoutineEntry> _todayRoutine = [];
   bool _routineLoading = true;
   String? _routineError;
+  List<Map<String, dynamic>> _classUpdates = [];
+  bool _updatesLoading = true;
+  String? _updatesError;
 
   @override
   void initState() {
     super.initState();
     _loadTodayRoutine();
+    _loadClassUpdates();
+  }
+
+  Future<void> _loadClassUpdates() async {
+    try {
+      final response = await ApiClient.get('/cr-announcements');
+      final rows = (response is Map ? response['announcements'] : null) as List? ?? [];
+      final published = rows.whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .where((row) => row['status'] == 'published').toList();
+      if (mounted) setState(() { _classUpdates = published.take(3).toList(); _updatesLoading = false; _updatesError = null; });
+    } catch (e) {
+      if (mounted) setState(() { _updatesError = e.toString(); _updatesLoading = false; });
+    }
   }
 
   Future<void> _loadTodayRoutine() async {
@@ -1115,38 +1132,41 @@ class _StudentDashboardState extends State<_StudentDashboard> {
               )),
             const SizedBox(height: 12),
             Card(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: _openCrAnnouncements,
-                child: const Padding(
-                  padding: EdgeInsets.all(15),
-                  child: Row(
-                    children: [
-                      Icon(Icons.campaign_outlined, color: AppColors.primary),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Class updates',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            SizedBox(height: 3),
-                            Text(
-                              'Updates from your class representative will appear here.',
-                              style: TextStyle(
-                                color: AppColors.gray,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
+              child: Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(Icons.campaign_outlined, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    const Expanded(child: Text('Class updates', style: TextStyle(fontWeight: FontWeight.w700))),
+                    TextButton(onPressed: _openCrAnnouncements, child: const Text('See all')),
+                  ]),
+                  if (_updatesLoading)
+                    const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+                  else if (_updatesError != null)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Could not load class updates'),
+                      subtitle: Text(_updatesError!),
+                      trailing: IconButton(onPressed: _loadClassUpdates, icon: const Icon(Icons.refresh)),
+                    )
+                  else if (_classUpdates.isEmpty)
+                    const Padding(padding: EdgeInsets.only(top: 6), child: Text('No class updates yet.', style: TextStyle(color: AppColors.gray, fontSize: 12)))
+                  else
+                    for (final update in _classUpdates) ...[
+                      const Divider(height: 14),
+                      InkWell(
+                        onTap: _openCrAnnouncements,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(update['title']?.toString() ?? 'Class update', style: const TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 4),
+                          Text(update['body']?.toString() ?? '', maxLines: 3, overflow: TextOverflow.ellipsis),
+                          const SizedBox(height: 4),
+                          Text(update['author_name']?.toString() ?? 'Class representative', style: const TextStyle(color: AppColors.gray, fontSize: 11)),
+                        ]),
                       ),
-                      Icon(Icons.chevron_right, color: AppColors.gray),
                     ],
-                  ),
-                ),
+                ]),
               ),
             ),
             const SizedBox(height: 22),
