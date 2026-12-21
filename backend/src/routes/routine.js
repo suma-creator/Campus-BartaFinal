@@ -57,10 +57,21 @@ async function checkConflicts(client, item, departmentId, ignoreId) {
   }
 }
 
+router.get('/teachers', requireRole('admin'), async (req, res) => {
+  const departmentId = await departmentFor(req.user);
+  const { rows } = await pool.query(
+    `select id, name, email
+       from public.users
+      where role='teacher' and deleted_at is null
+        and (department_id=$1 or department_id is null)
+      order by name`, [departmentId]);
+  res.json({ teachers: rows });
+});
+
 router.get('/', async (req, res) => {
   const departmentId = await departmentFor(req.user);
   const values = [departmentId];
-  let where = 'department_id=$1 and is_active=true and effective_from <= current_date and (effective_until is null or effective_until >= current_date)';
+  let where = 'department_id=$1 and is_active=true and effective_from <= (now() at time zone 'Asia/Dhaka')::date and (effective_until is null or effective_until >= (now() at time zone 'Asia/Dhaka')::date)';
   if (req.user.role === 'student') {
     const semester = Number(req.user.current_semester);
     if (!Number.isInteger(semester) || semester < 1 || semester > 8) throw new ApiError(400, 'Student current semester is not set in profile');
