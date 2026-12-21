@@ -61,24 +61,35 @@ class PushNotificationService {
 
     _messageSubscription ??= FirebaseMessaging.onMessage.listen((message) async {
       final notification = message.notification;
-      if (notification == null) return;
+      if (notification == null) {
+        debugPrint('[FCM] Foreground message received without notification payload.');
+        return;
+      }
       final payload = jsonEncode(message.data);
-      await _local.show(
-        id: message.messageId.hashCode,
-        title: notification.title ?? 'Campus Barta',
-        body: notification.body ?? '',
-        notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(
-            _channel.id,
-            _channel.name,
-            channelDescription: _channel.description,
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
+      try {
+        await _local.show(
+          id: message.messageId.hashCode,
+          title: notification.title ?? 'Campus Barta',
+          body: notification.body ?? '',
+          notificationDetails: NotificationDetails(
+            android: AndroidNotificationDetails(
+              _channel.id,
+              _channel.name,
+              channelDescription: _channel.description,
+              importance: Importance.high,
+              priority: Priority.high,
+              // flutter_local_notifications expects a resource name, not
+              // an Android resource reference such as @mipmap/ic_launcher.
+              icon: 'ic_launcher',
+            ),
           ),
-        ),
-        payload: payload,
-      );
+          payload: payload,
+        );
+        debugPrint('[FCM] Foreground notification displayed.');
+      } catch (error, stack) {
+        debugPrint('[FCM] Could not display foreground notification: $error');
+        debugPrintStack(stackTrace: stack);
+      }
     });
 
     _openedSubscription ??=
@@ -114,12 +125,17 @@ class PushNotificationService {
       sound: true,
     );
 
+    debugPrint('[FCM] Notification permission: ${settings.authorizationStatus}.');
     if (settings.authorizationStatus == AuthorizationStatus.authorized ||
         settings.authorizationStatus == AuthorizationStatus.provisional) {
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null && token.isNotEmpty) {
         await _registerToken(token);
+      } else {
+        debugPrint('[FCM] Firebase returned an empty registration token.');
       }
+    } else {
+      debugPrint('[FCM] Permission not granted; device token was not registered.');
     }
   }
 
@@ -155,6 +171,7 @@ class PushNotificationService {
         '/push-tokens',
         body: {'token': token, 'platform': defaultTargetPlatform.name},
       );
+      debugPrint('[FCM] Device token registered with Campus Barta API.');
     } catch (error) {
       debugPrint('FCM token registration deferred: $error');
     }
