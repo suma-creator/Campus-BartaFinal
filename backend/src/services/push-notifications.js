@@ -10,34 +10,50 @@ function getMessaging() {
 
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   if (!raw) {
-    console.warn('FCM is disabled: FIREBASE_SERVICE_ACCOUNT_JSON is not configured.');
+    console.error('[FCM] Disabled: FIREBASE_SERVICE_ACCOUNT_JSON is not configured.');
     return null;
   }
 
   try {
     const serviceAccount = JSON.parse(raw);
-    if (serviceAccount.private_key) {
-      serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+    if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
+      throw new Error('Service account JSON is missing project_id, client_email or private_key');
     }
+    serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+
     const { initializeApp, cert, getApps } = require('firebase-admin/app');
     const { getMessaging } = require('firebase-admin/messaging');
     const app = getApps().length
       ? getApps()[0]
-      : initializeApp({ credential: cert(serviceAccount) });
+      : initializeApp({
+          credential: cert(serviceAccount),
+          projectId: serviceAccount.project_id,
+        });
     messaging = getMessaging(app);
+    console.info('[FCM] Firebase Admin initialized.', {
+      projectId: serviceAccount.project_id,
+    });
     return messaging;
   } catch (error) {
-    console.error('Firebase Admin initialization failed:', error.message);
+    console.error('[FCM] Firebase Admin initialization failed:', error.message);
     return null;
   }
 }
 
 async function sendToUsers(userIds, notification, data = {}) {
   const uniqueIds = [...new Set((userIds || []).filter(Boolean))];
-  if (!uniqueIds.length) return { sent: 0, skipped: 0 };
+  if (!uniqueIds.length) {
+    console.warn('[FCM] No recipient user IDs; notification skipped.');
+    return { sent: 0, skipped: 0 };
+  }
 
   const client = getMessaging();
-  if (!client) return { sent: 0, skipped: uniqueIds.length };
+  if (!client) {
+    console.error('[FCM] Cannot send: Firebase Admin is unavailable.', {
+      recipientCount: uniqueIds.length,
+    });
+    return { sent: 0, skipped: uniqueIds.length };
+  }
 
   try {
     const { rows } = await pool.query(
@@ -45,10 +61,19 @@ async function sendToUsers(userIds, notification, data = {}) {
       [uniqueIds]
     );
     const tokens = [...new Set(rows.map((row) => row.token).filter(Boolean))];
-    if (!tokens.length) return { sent: 0, skipped: uniqueIds.length };
+
+    if (!tokens.length) {
+      console.warn('[FCM] Recipients have no registered device tokens.', {
+        recipientCount: uniqueIds.length,
+      });
+      return { sent: 0, skipped: uniqueIds.length };
+    }
 
     let sent = 0;
+    let failed = 0;
+    const failureCodes = {};
     const invalidTokens = [];
+
     for (let i = 0; i < tokens.length; i += 500) {
       const batch = tokens.slice(i, i + 500);
       const result = await client.sendEachForMulticast({
@@ -60,13 +85,22 @@ async function sendToUsers(userIds, notification, data = {}) {
         data: Object.fromEntries(
           Object.entries(data).map(([key, value]) => [key, String(value)]),
         ),
-        android: { priority: 'high', notification: { channelId: 'campus_barta_updates' } },
+        android: {
+          priority: 'high',
+          notification: { channelId: 'campus_barta_updates' },
+        },
       });
+
       sent += result.successCount;
+      failed += result.failureCount;
       result.responses.forEach((response, index) => {
-        const code = response.error?.code;
-        if (code === 'messaging/registration-token-not-registered' ||
-            code === 'messaging/invalid-registration-token') {
+        if (response.success) return;
+        const code = response.error?.code || 'unknown';
+        failureCodes[code] = (failureCodes[code] || 0) + 1;
+        if (
+          code === 'messaging/registration-token-not-registered' ||
+          code === 'messaging/invalid-registration-token'
+        ) {
           invalidTokens.push(batch[index]);
         }
       });
@@ -78,9 +112,23 @@ async function sendToUsers(userIds, notification, data = {}) {
         [invalidTokens]
       );
     }
-    return { sent, skipped: tokens.length - sent };
+
+    console.info('[FCM] Delivery attempt completed.', {
+      recipientCount: uniqueIds.length,
+      tokenCount: tokens.length,
+      sent,
+      failed,
+      failureCodes,
+      invalidTokensRemoved: invalidTokens.length,
+      notificationType: data.type || 'general',
+    });
+    return { sent, skipped: failed + Math.max(0, uniqueIds.length - tokens.length) };
   } catch (error) {
-    console.error('FCM send failed:', error.message);
+    console.error('[FCM] Send operation failed:', error.message, {
+      recipientCount: uniqueIds.length,
+      notificationType: data.type || 'general',
+      errorCode: error.code || null,
+    });
     return { sent: 0, skipped: uniqueIds.length };
   }
 }
@@ -111,7 +159,7 @@ async function notifyNoticeAudience(notice) {
       body: 'A new official notice is available. Open Campus Barta to read it.',
     }, { type: 'notice', id: notice.id, screen: 'notices' });
   } catch (error) {
-    console.error('Notice push targeting failed:', error.message);
+    console.error('[FCM] Notice push targeting failed:', error.message);
   }
 }
 
@@ -131,10 +179,9 @@ async function notifyCrBatch({ departmentId, batch, section, title, body, id }) 
       type: 'cr_announcement', id, screen: 'class_updates',
     });
   } catch (error) {
-    console.error('CR announcement push targeting failed:', error.message);
+    console.error('[FCM] CR announcement push targeting failed:', error.message);
   }
 }
-
 
 async function notifyAssignmentAudience(assignmentId) {
   try {
@@ -144,21 +191,42 @@ async function notifyAssignmentAudience(assignmentId) {
          join public.courses c on c.id=w.course_id
         where w.id=$1`, [assignmentId]
     );
-    const assignment=rows[0];
-    if (!assignment) return;
-    const students=await pool.query(
+    const assignment = rows[0];
+    if (!assignment) {
+      console.warn('[FCM] Assignment not found for notification.', { assignmentId });
+      return;
+    }
+
+    const students = await pool.query(
       `select u.id from public.users u
          join public.enrollments e on e.student_id=u.id
         where e.course_id=$1 and u.batch=$2 and u.role='student'
           and u.status='active' and u.deleted_at is null`,
-      [assignment.course_id,assignment.batch]
+      [assignment.course_id, assignment.batch]
     );
-    await sendToUsers(students.rows.map(row=>row.id),{
-      title:'New assignment: '+assignment.code,
-      body:assignment.title+' has been published. Open Campus Barta to view and submit.'
-    },{type:'assignment',id:assignment.id,screen:'assignments'});
-  } catch(error) {
-    console.error('Assignment push targeting failed:',error.message);
+
+    console.info('[FCM] Assignment audience resolved.', {
+      assignmentId,
+      studentCount: students.rows.length,
+      courseCode: assignment.code,
+      batch: assignment.batch,
+    });
+
+    const result = await sendToUsers(students.rows.map((row) => row.id), {
+      title: 'New assignment: ' + assignment.code,
+      body: assignment.title + ' has been published. Open Campus Barta to view and submit.',
+    }, { type: 'assignment', id: assignment.id, screen: 'assignments' });
+
+    console.info('[FCM] Assignment notification result.', {
+      assignmentId,
+      sent: result.sent,
+      skipped: result.skipped,
+    });
+  } catch (error) {
+    console.error('[FCM] Assignment push targeting failed:', error.message, {
+      assignmentId,
+      errorCode: error.code || null,
+    });
   }
 }
 
