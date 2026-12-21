@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
+import 'push_notification_service.dart';
 
 class AppUser {
   final String id;
@@ -375,6 +376,7 @@ class AuthService {
 
   // Sign out from Supabase.
   static Future<void> logout() async {
+    await PushNotificationService.unregisterCurrentToken();
     await _supabase.auth.signOut();
   }
 

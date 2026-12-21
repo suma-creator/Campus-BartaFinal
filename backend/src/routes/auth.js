@@ -43,10 +43,11 @@ router.post('/login', async (req, res) => {
 
   // Find the application account.
   const { rows } = await pool.query(
-    `SELECT id, login_id, email, name, role, status
+    `SELECT id, auth_user_id, login_id, email, name, role, status
        FROM public.users
-      WHERE lower(trim(login_id)) = lower(trim($1))
-         OR lower(trim(email)) = lower(trim($1))
+      WHERE status = 'active' AND deleted_at IS NULL AND email IS NOT NULL
+        AND (lower(trim(login_id)) = lower(trim($1))
+         OR lower(trim(email)) = lower(trim($1)))
       ORDER BY CASE
         WHEN lower(trim(login_id)) = lower(trim($1)) THEN 0
         ELSE 1
@@ -118,7 +119,7 @@ router.post('/login', async (req, res) => {
     );
   }
 
-  if (!data.access_token || !data.refresh_token) {
+  if (!data.access_token || !data.refresh_token || data.user?.id !== profile.auth_user_id) {
     throw new ApiError(
       502,
       'Invalid authentication response from Supabase'
@@ -361,8 +362,9 @@ router.post('/forgot-password', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT email
        FROM public.users
-      WHERE lower(trim(login_id)) = lower(trim($1))
-         OR lower(trim(email)) = lower(trim($1))
+      WHERE status='active' AND deleted_at IS NULL AND email IS NOT NULL
+        AND (lower(trim(login_id)) = lower(trim($1))
+         OR lower(trim(email)) = lower(trim($1)))
       ORDER BY CASE
         WHEN lower(trim(login_id)) = lower(trim($1)) THEN 0
         ELSE 1

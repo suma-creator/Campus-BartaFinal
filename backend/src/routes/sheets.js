@@ -44,7 +44,7 @@ router.get('/:id', async (req, res) => {
   const role = assignment.role;
   const finalField = `part_${assignment.final_part.toLowerCase()}`;
   const roster = await S.loadRoster(pool, sheet);
-  const cols = role === 'course_teacher' ? `ct1, ct2, ct3, ct4, ${finalField}` : finalField;
+  const cols = role === 'course_teacher' ? [...CFG.CT_FIELDS, finalField].join(', ') : finalField;
   const marks = new Map((await pool.query(`select student_id, ${cols} from marks where sheet_id = $1`, [sheet.id]))
     .rows.map(({ student_id, ...rest }) => [student_id, rest]));
   const att = role === 'course_teacher' ? await S.attendanceCounts(pool, sheet.id) : null;
@@ -63,6 +63,9 @@ router.get('/:id', async (req, res) => {
 
 async function saveMarks(req, res, { role, statusCol, courseTeacher = false }) {
   const updated = await withTx(async (c) => {
+    // The API uses a direct PostgreSQL connection, so propagate the verified
+    // JWT identity for database authorization triggers (auth.uid() is NULL).
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     const assignment = await S.assignedAssignment(c, sheet, req.user.id, role);
     const finalField = `part_${assignment.final_part.toLowerCase()}`;
@@ -105,7 +108,230 @@ router.put('/:id/part-b', (req, res) =>
   saveMarks(req, res, { role: 'examiner', statusCol: 'examiner_status' }));
 
 
- // Load or review one attendance session for the assigned course teacher.
+ 
+/* Independent Part A / Part B marks workflow. */
+router.get('/final-parts/mine', async (req, res) => {
+  const { rows } = await pool.query(
+    `select s.id, s.batch, s.status, s.teacher_status,
+            s.part_a_status, s.part_b_status, a.part, c.code, c.title, c.credit, ca.role
+       from course_final_part_assignments a
+       join result_sheets s on s.course_id=a.course_id and s.batch=a.batch
+       join courses c on c.id=s.course_id
+       join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+      where a.teacher_id=$1 and c.course_type='theory'
+      union all
+     select s.id, s.batch, s.status, s.teacher_status,
+            s.part_a_status, s.part_b_status, 'CT'::text as part,
+            c.code, c.title, c.credit, ca.role
+       from course_assignments ca
+       join result_sheets s on s.course_id=ca.course_id and s.batch=ca.batch
+       join courses c on c.id=s.course_id
+      where ca.teacher_id=$1 and ca.role='course_teacher' and c.course_type='theory'
+        and not exists (
+          select 1 from course_final_part_assignments a
+           where a.course_id=ca.course_id and a.batch=ca.batch and a.teacher_id=ca.teacher_id
+        )
+      order by code, batch, part`,
+    [req.user.id]
+  );
+  res.json({ assignments: rows });
+});
+
+router.get('/final-parts/:id', async (req, res) => {
+  const part = String(req.query.part || '').toUpperCase();
+  if (!['A', 'B', 'CT'].includes(part)) throw new ApiError(400, 'part must be A, B or CT');
+  const sheet = await S.getSheet(pool, req.params.id);
+  let role;
+  if (part === 'CT') {
+    const duty = await pool.query(
+      "select role from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+      [sheet.course_id, sheet.batch, req.user.id]
+    );
+    role = duty.rows[0]?.role;
+    if (!role) throw new ApiError(403, 'You are not the Course Teacher for this course');
+  } else {
+    const assigned = await pool.query(
+      `select ca.role from course_final_part_assignments a
+       join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+       where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
+      [sheet.course_id, sheet.batch, req.user.id, part]
+    );
+    role = assigned.rows[0]?.role;
+    if (!['course_teacher', 'examiner'].includes(role)) {
+      throw new ApiError(403, `You are not assigned to Final Part ${part}`);
+    }
+  }
+
+  const roster = await S.loadRoster(pool, sheet);
+  const ctLocked = sheet.teacher_status !== 'draft';
+  const field = part === 'CT' ? null : `part_${part.toLowerCase()}`;
+  const columns = part === 'CT'
+    ? (ctLocked ? [] : CFG.CT_FIELDS)
+    : (role === 'course_teacher' && !ctLocked ? [...CFG.CT_FIELDS, field] : [field]);
+  const marks = columns.length
+    ? new Map((await pool.query(
+        `select student_id, ${columns.join(', ')} from marks where sheet_id=$1`, [sheet.id]
+      )).rows.map(({ student_id, ...values }) => [student_id, values]))
+    : new Map();
+  const status = part === 'CT' ? sheet.teacher_status : sheet[`part_${part.toLowerCase()}_status`];
+  res.json({
+    sheet: { id: sheet.id, batch: sheet.batch, part, my_role: role, status,
+      ct_locked: ctLocked, locked: status !== 'draft',
+      course: { code: sheet.course_code, title: sheet.course_title, credit: sheet.credit } },
+    students: roster.map((student) => ({ ...student, ...(marks.get(student.id) || {}) }))
+  });
+});
+
+router.put('/final-parts/:id/marks', async (req, res) => {
+  const part = String(req.body?.part || req.query.part || '').toUpperCase();
+  if (!['A', 'B', 'CT'].includes(part)) throw new ApiError(400, 'part must be A, B or CT');
+  const count = await withTx(async (c) => {
+    // Required by marks authorization triggers when using DATABASE_URL.
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
+    const sheet = await S.getSheet(c, req.params.id, { lock: true });
+    let role;
+    if (part === 'CT') {
+      const duty = await c.query(
+        "select role from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+        [sheet.course_id, sheet.batch, req.user.id]
+      );
+      role = duty.rows[0]?.role;
+      if (!role) throw new ApiError(403, 'You are not the Course Teacher for this course');
+      if (sheet.teacher_status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    } else {
+      const assignment = await c.query(
+        `select ca.role from course_final_part_assignments a
+         join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+         where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
+        [sheet.course_id, sheet.batch, req.user.id, part]
+      );
+      role = assignment.rows[0]?.role;
+      if (!['course_teacher', 'examiner'].includes(role)) {
+        throw new ApiError(403, `You are not assigned to Final Part ${part}`);
+      }
+      if (sheet[`part_${part.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    }
+
+    const field = part === 'CT' ? null : `part_${part.toLowerCase()}`;
+    const allowed = part === 'CT'
+      ? CFG.CT_FIELDS
+      : role === 'course_teacher' && sheet.teacher_status === 'draft'
+        ? [...CFG.CT_FIELDS, field] : [field];
+    const entries = parseEntries(req.body?.entries, allowed);
+    const ids = new Set((await S.loadRoster(c, sheet)).map((student) => student.id));
+    let changed = 0;
+    for (const entry of entries) {
+      if (!ids.has(entry.student_id)) throw new ApiError(400, 'Student is not enrolled in this course and batch');
+      const keys = Object.keys(entry.values);
+      const old = (await c.query(
+        `select ${keys.join(', ')} from marks where sheet_id=$1 and student_id=$2`,
+        [sheet.id, entry.student_id]
+      )).rows[0] || {};
+      const diff = keys.filter((key) => old[key] !== entry.values[key]);
+      if (!diff.length) continue;
+      await c.query(
+        `insert into marks (sheet_id,student_id,${diff.join(', ')})
+         values ($1,$2,${diff.map((_, i) => '$' + (i + 3)).join(', ')})
+         on conflict (sheet_id,student_id)
+         do update set ${diff.map((key) => `${key}=excluded.${key}`).join(', ')}, updated_at=now()`,
+        [sheet.id, entry.student_id, ...diff.map((key) => entry.values[key])]
+      );
+      changed++;
+    }
+    await audit(c, req.user.id, part === 'CT' ? 'course_teacher.ct_marks.update' : 'final_part.marks.update',
+      'marks', sheet.id, null, { part, updated_students: changed });
+    return changed;
+  });
+  res.json({ ok: true, part, updated_students: count });
+});
+
+router.post('/final-parts/:id/submit', async (req, res) => {
+  const part = String(req.body?.part || req.query.part || '').toUpperCase();
+  if (!['A', 'B', 'CT'].includes(part)) throw new ApiError(400, 'part must be A, B or CT');
+  await withTx(async (c) => {
+    const sheet = await S.getSheet(c, req.params.id, { lock: true });
+    const roster = await S.loadRoster(c, sheet);
+    if (!roster.length) throw new ApiError(400, 'No enrolled students');
+
+    if (part === 'CT') {
+      const duty = await c.query(
+        "select id from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+        [sheet.course_id, sheet.batch, req.user.id]
+      );
+      if (!duty.rows[0]) throw new ApiError(403, 'You are not the Course Teacher for this course');
+      if (sheet.teacher_status !== 'draft') throw new ApiError(409, 'Course Teacher marks have already been submitted');
+      const marks = new Map((await c.query(
+        `select student_id, ${CFG.CT_FIELDS.join(', ')} from marks where sheet_id=$1`, [sheet.id]
+      )).rows.map((row) => [row.student_id, row]));
+      const missing = roster.filter((student) => {
+        const row = marks.get(student.id);
+        return !row || CFG.CT_FIELDS.some((key) => row[key] === null || row[key] === undefined);
+      });
+      if (missing.length) throw new ApiError(422, 'Course Teacher CT marks are incomplete',
+        missing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: 'One or more CT marks missing' })));
+      await c.query(
+        "update result_sheets set teacher_status='submitted', teacher_submitted_at=now() where id=$1",
+        [sheet.id]
+      );
+      await audit(c, req.user.id, 'course_teacher.ct_marks.submit', 'result_sheet', sheet.id, null, { part: 'CT' });
+    } else {
+      const assigned = await c.query(
+        `select ca.role from course_final_part_assignments a
+         join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+         where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
+        [sheet.course_id, sheet.batch, req.user.id, part]
+      );
+      const role = assigned.rows[0]?.role;
+      if (!['course_teacher', 'examiner'].includes(role)) {
+        throw new ApiError(403, `You are not assigned to Final Part ${part}`);
+      }
+      const field = `part_${part.toLowerCase()}`;
+      const statusCol = `part_${part.toLowerCase()}_status`;
+      if (sheet[statusCol] !== 'draft') throw new ApiError(409, 'This final part has already been submitted');
+      const marks = new Map((await c.query(
+        `select student_id, ${field} from marks where sheet_id=$1`, [sheet.id]
+      )).rows.map((row) => [row.student_id, row[field]]));
+      const missing = roster.filter((student) => marks.get(student.id) === null || marks.get(student.id) === undefined);
+      if (missing.length) throw new ApiError(422, `Part ${part} marks are incomplete`,
+        missing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: `Part ${part} missing` })));
+
+      // Course Teacher's CT responsibility is mandatory even when both final parts
+      // are assigned to the Examiner. Submitting a CT-owned part also submits CT marks.
+      if (role === 'course_teacher' && sheet.teacher_status === 'draft') {
+        const allMarks = new Map((await c.query(
+          `select student_id, ${CFG.CT_FIELDS.join(', ')} from marks where sheet_id=$1`, [sheet.id]
+        )).rows.map((row) => [row.student_id, row]));
+        const ctMissing = roster.filter((student) => {
+          const row = allMarks.get(student.id);
+          return !row || CFG.CT_FIELDS.some((key) => row[key] === null || row[key] === undefined);
+        });
+        if (ctMissing.length) throw new ApiError(422, 'Course Teacher CT marks are incomplete',
+          ctMissing.slice(0, 50).map((student) => ({ login_id: student.login_id, problem: 'One or more CT marks missing' })));
+        await c.query(
+          "update result_sheets set teacher_status='submitted', teacher_submitted_at=now() where id=$1",
+          [sheet.id]
+        );
+      }
+      await c.query(
+        `update result_sheets set ${statusCol}='submitted', part_${part.toLowerCase()}_submitted_at=now() where id=$1`,
+        [sheet.id]
+      );
+      await audit(c, req.user.id, 'final_part.submit', 'result_sheet', sheet.id, null, { part, role });
+    }
+
+    const latest = await c.query(
+      'select teacher_status, part_a_status, part_b_status from result_sheets where id=$1',
+      [sheet.id]
+    );
+    const state = latest.rows[0];
+    if (state.teacher_status === 'submitted' && state.part_a_status === 'submitted' && state.part_b_status === 'submitted') {
+      await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
+    }
+  });
+  res.json({ ok: true, part, status: 'submitted' });
+});
+
+// Load or review one attendance session for the assigned course teacher.
 router.get('/:id/attendance', async (req, res) => {
   const { classDate, classNo } = parseAttendanceSession(req.query.class_date, req.query.class_no);
   const sheet = await S.getSheet(pool, req.params.id);
@@ -132,9 +358,19 @@ router.get('/:id/attendance', async (req, res) => {
 router.post('/:id/attendance', async (req, res) => {
   const { classDate, classNo, records } = parseAttendance(req.body);
   await withTx(async (c) => {
+    // The API verifies the Supabase access token before reaching this route.
+    // PostgreSQL auth.uid() is NULL on a direct DATABASE_URL connection, so
+    // pass the verified identity transaction-locally for attendance triggers.
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     const attendanceAssignment = await assertAttendanceAssignment(c, sheet, req.user.id);
-    if (sheet.teacher_status !== 'draft' || attendanceAssignment?.submitted_at) throw new ApiError(409, LOCKED_MSG);
+    // Theory attendance is independent of marks submission. A Course Teacher may
+    // submit CT/final marks first and still record attendance until publication.
+    // Sessional attendance remains locked by its own component submission.
+    if (sheet.status === 'published' ||
+        (sheet.course_type === 'sessional' && attendanceAssignment?.submitted_at)) {
+      throw new ApiError(409, LOCKED_MSG);
+    }
     const roster = await S.loadRoster(c, sheet);
     const ids = new Set(roster.map((r) => r.id));
     if (records.length !== ids.size || records.some((r) => !ids.has(r.student_id))) {
@@ -177,7 +413,9 @@ router.post('/:id/submit', async (req, res) => {
       if (isTeacher) {
         const ctCount = CFG.CT_FIELDS.filter((k) => m[k] !== null && m[k] !== undefined).length;
         if (ctCount < CFG.CT_BEST) problems.push({ login_id: s.login_id, problem: `Needs at least ${CFG.CT_BEST} CT/Assignment marks` });
-        if (m[finalField] === null || m[finalField] === undefined) problems.push({ login_id: s.login_id, problem: `Part ${assignment.final_part} missing` });
+        if (m[finalField] === null || m[finalField] === undefined) {
+          problems.push({ login_id: s.login_id, problem: `Part ${assignment.final_part} missing` });
+        }
         if (!att.get(s.id)) problems.push({ login_id: s.login_id, problem: 'No attendance records' });
       } else if (m[finalField] === null || m[finalField] === undefined) {
         problems.push({ login_id: s.login_id, problem: `Part ${assignment.final_part} missing` });
@@ -186,8 +424,11 @@ router.post('/:id/submit', async (req, res) => {
     if (problems.length) throw new ApiError(422, 'Cannot submit: marks are incomplete', problems.slice(0, 50));
     const tsCol = isTeacher ? 'teacher_submitted_at' : 'examiner_submitted_at';
     await c.query(`update result_sheets set ${statusCol}='submitted', ${tsCol}=now() where id=$1`, [sheet.id]);
-    const other = isTeacher ? sheet.examiner_status : sheet.teacher_status;
-    if (other === 'submitted') await c.query(`update result_sheets set status='submitted' where id=$1`, [sheet.id]);
+    if (isTeacher && sheet.examiner_status === 'submitted') {
+      await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
+    } else if (!isTeacher && sheet.teacher_status === 'submitted') {
+      await c.query("update result_sheets set status='submitted' where id=$1", [sheet.id]);
+    }
     await audit(c, req.user.id, 'sheet.submit', 'result_sheet', sheet.id, null, { role, final_part: assignment.final_part });
   });
   res.json({ ok: true });
@@ -195,7 +436,7 @@ router.post('/:id/submit', async (req, res) => {
 
 
 const SESSIONAL_MAX = Object.freeze({
-  assignment: 30, lab_report: 30, lab_test: 30, presentation: 30,
+  assignment_lab_report: 30, lab_test: 30, presentation: 30,
   attendance: 30, lab_quiz: 30, lab_final: 120, viva: 30
 });
 
@@ -217,10 +458,12 @@ router.get('/sessional/mine', async (req, res) => {
 router.get('/sessional/:id', async (req, res) => {
   const sheet = await S.getSheet(pool, req.params.id);
   if (sheet.course_type !== 'sessional') throw new ApiError(400, 'This is not a sessional result sheet');
+  const componentKey = req.query.component_key;
+  if (!componentKey) throw new ApiError(400, 'component_key is required');
   const assignment = await pool.query(
     `select component_key, submitted_at from course_component_assignments
-      where course_id=$1 and batch=$2 and teacher_id=$3`,
-    [sheet.course_id, sheet.batch, req.user.id]
+      where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4`,
+    [sheet.course_id, sheet.batch, req.user.id, componentKey]
   );
   if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
   const key = assignment.rows[0].component_key;
@@ -270,14 +513,17 @@ router.put('/sessional/:id/marks', async (req, res) => {
   }
 
   const updated = await withTx(async (c) => {
+    await c.query("select set_config('app.user_id', $1, true)", [req.user.id]);
     const sheet = await S.getSheet(c, req.params.id, { lock: true });
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not editable');
     }
+    const componentKey = req.body?.component_key || req.query.component_key;
+    if (!componentKey) throw new ApiError(400, 'component_key is required');
     const assigned = await c.query(
       `select id, component_key, submitted_at from course_component_assignments
-        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
-      [sheet.course_id, sheet.batch, req.user.id]
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4 for update`,
+      [sheet.course_id, sheet.batch, req.user.id, componentKey]
     );
     const assignment = assigned.rows[0];
     if (!assignment) throw new ApiError(403, 'You are not assigned to this sessional course');
@@ -326,10 +572,12 @@ router.post('/sessional/:id/submit', async (req, res) => {
     if (sheet.course_type !== 'sessional' || sheet.status !== 'draft') {
       throw new ApiError(409, 'This sessional sheet is not accepting submissions');
     }
+    const componentKey = req.body?.component_key;
+    if (!componentKey) throw new ApiError(400, 'component_key is required');
     const assignment = await c.query(
       `select id, component_key, submitted_at from course_component_assignments
-        where course_id=$1 and batch=$2 and teacher_id=$3 for update`,
-      [sheet.course_id, sheet.batch, req.user.id]
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4 for update`,
+      [sheet.course_id, sheet.batch, req.user.id, componentKey]
     );
     if (!assignment.rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
     const a = assignment.rows[0];
@@ -356,7 +604,7 @@ router.post('/sessional/:id/submit', async (req, res) => {
          from course_component_assignments where course_id=$1 and batch=$2`,
       [sheet.course_id, sheet.batch]
     );
-    if (completion.rows[0].total === 8 && completion.rows[0].submitted === 8) {
+    if (completion.rows[0].total === 7 && completion.rows[0].submitted === 7) {
       await c.query(
         `update result_sheets set teacher_status='submitted', examiner_status='submitted',
            teacher_submitted_at=now(), examiner_submitted_at=now(), status='submitted'
@@ -366,9 +614,139 @@ router.post('/sessional/:id/submit', async (req, res) => {
     }
     await audit(c, req.user.id, 'sessional.component.submit', 'course_component_assignment',
       a.id, null, { sheet_id: sheet.id, component_key: a.component_key, students: roster.length,
-        all_components_submitted: completion.rows[0].total === 8 && completion.rows[0].submitted === 8 });
+        all_components_submitted: completion.rows[0].total === 7 && completion.rows[0].submitted === 7 });
   });
   res.json({ ok: true });
+});
+
+
+const multer = require('multer');
+const { createTemplate, parseWorkbook, LABELS } = require('../excelMarks');
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const name = String(file.originalname || '').toLowerCase();
+    if (!name.endsWith('.xlsx')) return cb(new ApiError(400, 'Only .xlsx Excel files are accepted'));
+    cb(null, true);
+  }
+}).single('file');
+
+function receiveExcel(req, res, next) {
+  excelUpload(req, res, (error) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError) {
+      return next(new ApiError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400,
+        error.code === 'LIMIT_FILE_SIZE' ? 'Excel file must be 5 MB or smaller' : 'Could not receive the Excel file'));
+    }
+    return next(error);
+  });
+}
+
+async function getExcelAssignment(sheet, userId, componentKey, part) {
+  if (sheet.course_type === 'sessional') {
+    if (!componentKey || !Object.prototype.hasOwnProperty.call(SESSIONAL_MAX, componentKey)) throw new ApiError(400, 'A valid component_key is required for sessional Excel');
+    const { rows } = await pool.query(
+      `select component_key, submitted_at from course_component_assignments
+        where course_id=$1 and batch=$2 and teacher_id=$3 and component_key=$4`,
+      [sheet.course_id, sheet.batch, userId, componentKey]
+    );
+    if (!rows[0]) throw new ApiError(403, 'You are not assigned to this sessional course');
+    if (rows[0].submitted_at || sheet.status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return { ...rows[0], role: 'sessional_teacher' };
+  }
+
+  // Explicit part selection means independent Final Part A/B assignment.
+  // Check it first because a teacher may also have a regular course assignment.
+  const finalPart = String(part || '').toUpperCase();
+  if (finalPart === 'CT') {
+    const duty = await pool.query(
+      "select role from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3 and role='course_teacher'",
+      [sheet.course_id, sheet.batch, userId]
+    );
+    if (!duty.rows[0]) throw new ApiError(403, 'You are not the Course Teacher for this course');
+    if (sheet.teacher_status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return { role: 'course_teacher', final_part: null, ct_only: true };
+  }
+
+  if (finalPart === 'A' || finalPart === 'B') {
+    const { rows } = await pool.query(
+      `select a.part, ca.role from course_final_part_assignments a
+       join course_assignments ca on ca.course_id=a.course_id and ca.batch=a.batch and ca.teacher_id=a.teacher_id
+       where a.course_id=$1 and a.batch=$2 and a.teacher_id=$3 and a.part=$4`,
+      [sheet.course_id, sheet.batch, userId, finalPart]
+    );
+    if (!rows[0] || !['course_teacher', 'examiner'].includes(rows[0].role)) {
+      throw new ApiError(403, `You are not assigned to Final Part ${finalPart}`);
+    }
+    if (sheet[`part_${finalPart.toLowerCase()}_status`] !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return {
+      role: rows[0].role,
+      final_part: finalPart,
+      ct_locked: sheet.teacher_status !== 'draft'
+    };
+  }
+
+  const regular = await pool.query(
+    'select role, final_part from course_assignments where course_id=$1 and batch=$2 and teacher_id=$3',
+    [sheet.course_id, sheet.batch, userId]
+  );
+  if (regular.rows[0]) {
+    const assignment = regular.rows[0];
+    const status = assignment.role === 'course_teacher' ? sheet.teacher_status : sheet.examiner_status;
+    if (status !== 'draft') throw new ApiError(409, LOCKED_MSG);
+    return assignment;
+  }
+  throw new ApiError(403, finalPart ? `You are not assigned to Part ${finalPart}` : 'You are not assigned to this course for Excel marks upload');
+}
+
+function excelFilename(sheet, assignment) {
+  const safe = (value) => String(value || '').replace(/[^a-z0-9_-]+/gi, '_');
+  const scope = sheet.course_type === 'sessional' ? assignment.component_key : assignment.role;
+  return `${safe(sheet.course_code)}_${safe(sheet.batch)}_${safe(scope)}_marks.xlsx`;
+}
+
+// Download the exact template for the logged-in teacher's current assignment.
+router.get('/:id/excel-template', async (req, res) => {
+  const sheet = await S.getSheet(pool, req.params.id);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key, req.query.part);
+  const roster = await S.loadRoster(pool, sheet);
+  if (!roster.length) throw new ApiError(400, 'No students are enrolled in this course and batch');
+  const { workbook } = await createTemplate({ sheet, roster, assignment });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${excelFilename(sheet, assignment)}"`);
+  await workbook.xlsx.write(res);
+  res.end();
+});
+
+// Preview validates the workbook but never writes marks. The teacher confirms by
+// sending the returned entries to the existing role-protected save endpoint.
+router.post('/:id/excel-preview', receiveExcel, async (req, res) => {
+  if (!req.file) throw new ApiError(400, 'Choose an .xlsx file to upload');
+  const sheet = await S.getSheet(pool, req.params.id);
+  const assignment = await getExcelAssignment(sheet, req.user.id, req.query.component_key, req.query.part);
+  const roster = await S.loadRoster(pool, sheet);
+  const parsed = await parseWorkbook(req.file.buffer, { sheet, roster, assignment });
+  const target = sheet.course_type === 'sessional'
+    ? `/sheets/sessional/${sheet.id}/marks?component_key=${encodeURIComponent(assignment.component_key)}`
+    : assignment.ct_only
+      ? `/sheets/final-parts/${sheet.id}/marks?part=CT`
+      : assignment.final_part
+        ? `/sheets/final-parts/${sheet.id}/marks?part=${assignment.final_part}`
+      : assignment.role === 'course_teacher'
+        ? `/sheets/${sheet.id}/marks`
+        : `/sheets/${sheet.id}/exam-marks`;
+  res.json({
+    ok: true,
+    course_type: sheet.course_type,
+    course: { code: sheet.course_code, title: sheet.course_title, batch: sheet.batch },
+    role: assignment.role,
+    component: sheet.course_type === 'sessional' ? assignment.component_key : null,
+    columns: parsed.keys.map((key) => ({ key, label: LABELS[key] || key })),
+    student_count: parsed.count,
+    target,
+    entries: parsed.entries
+  });
 });
 
 module.exports = router;

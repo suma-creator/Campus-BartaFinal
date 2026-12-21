@@ -13,7 +13,8 @@ class LanguageController extends ChangeNotifier {
   Future<void> load() async {
     final preferences = await SharedPreferences.getInstance();
     final savedCode = preferences.getString(_storageKey);
-    _locale = savedCode == null ? null : Locale(savedCode);
+    _locale = Locale(savedCode ?? 'en');
+    if (savedCode == null) await preferences.setString(_storageKey, 'en');
     _initialized = true;
     notifyListeners();
   }

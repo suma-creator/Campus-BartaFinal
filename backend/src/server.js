@@ -21,4 +21,7 @@ const port = process.env.PORT || 3000;
 
 app.listen(port, () => {
   console.log(`Campus Barta API listening on port ${port}`);
+  const { sendAssignmentReminders } = require('./services/assignment-reminders');
+  void sendAssignmentReminders();
+  setInterval(() => void sendAssignmentReminders(), 15 * 60 * 1000);
 });
