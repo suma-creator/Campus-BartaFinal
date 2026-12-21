@@ -236,8 +236,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       Text(
                         (strings.isBangla ? 'আপনার ক্যাম্পাস, এখন আরও কাছে।' : 'Your campus, connected.'),
                         style: TextStyle(
-                          color: AppColors.white.withOpacity(.76),
+                          color: AppColors.white,
                           fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          shadows: [
+                            Shadow(color: Color(0x66000000), blurRadius: 3, offset: Offset(0, 1)),
+                          ],
                         ),
                       ),
 
