@@ -84,6 +84,14 @@ class RoutineService {
     }
   }
 
+  static Future<List<Map<String, dynamic>>> getTeachers() async {
+    final response = await ApiClient.get('/routine/teachers');
+    return (response['teachers'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
   static Future<List<String>> getBatches() async {
     try {
       final response = await ApiClient.get('/routine/batches');
