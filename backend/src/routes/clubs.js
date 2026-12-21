@@ -31,6 +31,21 @@ router.get('/', async (req, res) => {
   res.json({ clubs: rows });
 });
 
+router.get('/:id/members', adminOnly, async (req, res) => {
+  if (!uuid.test(req.params.id)) throw new ApiError(400, 'Invalid club ID');
+  const club = await pool.query('select id,name from student_clubs where id=$1 and is_active=true', [req.params.id]);
+  if (!club.rowCount) throw new ApiError(404, 'Club not found');
+  const { rows } = await pool.query(
+    `select u.id,u.name,u.login_id,u.batch,u.section,m.joined_at
+       from student_club_memberships m
+       join users u on u.id=m.user_id
+      where m.club_id=$1 and m.status='active'
+      order by u.batch,u.section,u.name`,
+    [req.params.id]
+  );
+  res.json({ club: club.rows[0], members: rows });
+});
+
 router.post('/', adminOnly, async (req, res) => {
   const data = payload(req.body);
   if (!data.name || !data.category) throw new ApiError(400, 'Club name and category are required');
