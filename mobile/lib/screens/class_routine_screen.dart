@@ -59,10 +59,19 @@ class _ClassRoutineScreenState extends State<ClassRoutineScreen> {
   Future<void> _refresh() async => _load();
 
   Future<void> _editEntry([RoutineEntry? entry]) async {
+    List<Map<String, dynamic>> teachers;
+    try {
+      teachers = await RoutineService.getTeachers();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      return;
+    }
+    if (!mounted) return;
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (_) => _RoutineEditor(
         batches: _batches,
+        teachers: teachers,
         initialBatch: entry?.batch ?? _batch,
         entry: entry,
         bangla: _isBangla,
@@ -277,10 +286,11 @@ class _Meta extends StatelessWidget {
 
 class _RoutineEditor extends StatefulWidget {
   final List<String> batches;
+  final List<Map<String, dynamic>> teachers;
   final String? initialBatch;
   final RoutineEntry? entry;
   final bool bangla;
-  const _RoutineEditor({required this.batches, required this.initialBatch, required this.entry, required this.bangla});
+  const _RoutineEditor({required this.batches, required this.teachers, required this.initialBatch, required this.entry, required this.bangla});
   @override
   State<_RoutineEditor> createState() => _RoutineEditorState();
 }
@@ -294,6 +304,7 @@ class _RoutineEditorState extends State<_RoutineEditor> {
   late final TextEditingController _room;
   late String _batch;
   late int _day;
+  String? _teacherId;
 
   @override
   void initState() {
@@ -306,6 +317,7 @@ class _RoutineEditorState extends State<_RoutineEditor> {
     _room = TextEditingController(text: e?.room ?? '');
     _batch = e?.batch ?? widget.initialBatch ?? widget.batches.first;
     _day = e?.dayOfWeek ?? 0;
+    _teacherId = e?.teacherId;
   }
 
   @override
@@ -340,7 +352,19 @@ class _RoutineEditorState extends State<_RoutineEditor> {
             const SizedBox(width: 10),
             Expanded(child: TextFormField(controller: _end, decoration: const InputDecoration(labelText: 'End (HH:MM)'), validator: _validTime)),
           ]),
-          TextFormField(controller: _teacher, decoration: InputDecoration(labelText: bn ? 'শিক্ষকের Initial' : 'Teacher initials')),
+          DropdownButtonFormField<String>(
+            value: widget.teachers.any((t) => t['id'].toString() == _teacherId) ? _teacherId : null,
+            decoration: InputDecoration(labelText: bn ? 'দায়িত্বপ্রাপ্ত শিক্ষক' : 'Assigned teacher'),
+            items: [
+              DropdownMenuItem<String>(value: null, child: Text(bn ? 'নির্ধারিত নয়' : 'Not assigned')),
+              ...widget.teachers.map((t) => DropdownMenuItem<String>(
+                value: t['id'].toString(),
+                child: Text(t['name']?.toString() ?? t['email']?.toString() ?? 'Teacher'),
+              )),
+            ],
+            onChanged: (v) => setState(() => _teacherId = v),
+          ),
+          TextFormField(controller: _teacher, decoration: InputDecoration(labelText: bn ? 'শিক্ষকের Initial (ঐচ্ছিক)' : 'Teacher initials (optional)')),
           TextFormField(controller: _room, decoration: InputDecoration(labelText: bn ? 'রুম নম্বর' : 'Room number')),
         ]),
       ))),
@@ -351,7 +375,7 @@ class _RoutineEditorState extends State<_RoutineEditor> {
           Navigator.pop(context, {
             'batch': _batch, 'day_of_week': _day, 'course_code': _course.text.trim(),
             'starts_at': _start.text.trim(), 'ends_at': _end.text.trim(),
-            'teacher_initials': _teacher.text.trim(), 'room': _room.text.trim(),
+            'teacher_initials': _teacher.text.trim(), 'teacher_id': _teacherId, 'room': _room.text.trim(),
           });
         }, child: Text(bn ? 'সংরক্ষণ' : 'Save')),
       ],
