@@ -34,6 +34,25 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen>{
   }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
   finally{if(mounted)setState(()=>saving=false);}
  }
+ Future<void> _deleteAssignment(Map<String,dynamic> assignment) async {
+  final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+   title:const Text('Delete assignment?'),
+   content:Text('Delete “${assignment['title']}”? This will permanently remove the assignment, every student submission, and uploaded files. This cannot be undone.'),
+   actions:[
+    TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
+    FilledButton.icon(onPressed:()=>Navigator.pop(ctx,true),icon:const Icon(Icons.delete_outline),label:const Text('Delete')),
+   ],
+  ));
+  if(yes!=true)return;
+  try{
+   await ApiClient.delete('/assignments/${assignment['id']}');
+   if(!mounted)return;
+   setState(()=>items.removeWhere((item)=>item['id'].toString()==assignment['id'].toString()));
+   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Assignment and student submissions deleted.')));
+  }catch(e){
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+  }
+ }
  Future<void> _openSubmissionFile(Map<String,dynamic> submission) async {
   try {
    final bytes=await ApiClient.getBytes('/assignments/submission/${submission['id']}/file');
@@ -80,5 +99,5 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen>{
     const SizedBox(height:12),FilledButton(onPressed:saving?null:()async{Navigator.pop(ctx);await _create();},child:saving?const CircularProgressIndicator():const Text('Publish assignment'))
    ])))));
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Assignments & Work'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh))]),floatingActionButton:FloatingActionButton.extended(onPressed:_newAssignment,icon:const Icon(Icons.add),label:const Text('New assignment')),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):RefreshIndicator(onRefresh:_load,child:items.isEmpty?const Center(child:Text('No assignments published yet')):ListView.builder(padding:const EdgeInsets.all(14),itemCount:items.length,itemBuilder:(c,i){final a=items[i];return Card(child:ListTile(onTap:()=>_showSubmissions(a),trailing:const Icon(Icons.chevron_right),leading:const CircleAvatar(child:Icon(Icons.assignment_outlined)),title:Text(a['title']??''),subtitle:Text(a['code'].toString()+' • Batch '+a['batch'].toString()+'\nDeadline: '+a['deadline'].toString()+'\nSubmissions: '+a['submissions'].toString()),isThreeLine:true));})));
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Assignments & Work'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh))]),floatingActionButton:FloatingActionButton.extended(onPressed:_newAssignment,icon:const Icon(Icons.add),label:const Text('New assignment')),body:loading?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Text(error!)):RefreshIndicator(onRefresh:_load,child:items.isEmpty?const Center(child:Text('No assignments published yet')):ListView.builder(padding:const EdgeInsets.all(14),itemCount:items.length,itemBuilder:(c,i){final a=items[i];return Card(child:ListTile(onTap:()=>_showSubmissions(a),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='delete')_deleteAssignment(a);},itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Row(children:[Icon(Icons.delete_outline,color:Colors.red),SizedBox(width:8),Text('Delete assignment')]))]),leading:const CircleAvatar(child:Icon(Icons.assignment_outlined)),title:Text(a['title']??''),subtitle:Text(a['code'].toString()+' • Batch '+a['batch'].toString()+'\nDeadline: '+a['deadline'].toString()+'\nSubmissions: '+a['submissions'].toString()),isThreeLine:true));})));
 }
