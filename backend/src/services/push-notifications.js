@@ -87,7 +87,7 @@ async function sendToUsers(userIds, notification, data = {}) {
         ),
         android: {
           priority: 'high',
-          notification: { channelId: 'campus_barta_updates' },
+          notification: { channelId: 'campus_barta_updates_v2' },
         },
       });
 
