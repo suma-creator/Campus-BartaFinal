@@ -1163,6 +1163,21 @@ class _StudentDashboardState extends State<_StudentDashboard> {
                           Text(update['body']?.toString() ?? '', maxLines: 3, overflow: TextOverflow.ellipsis),
                           const SizedBox(height: 4),
                           Text(update['author_name']?.toString() ?? 'Class representative', style: const TextStyle(color: AppColors.gray, fontSize: 11)),
+                          if (DateTime.tryParse(update['created_at']?.toString() ?? '') != null) ...[
+                            const SizedBox(height: 5),
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.calendar_today_outlined, size: 12, color: AppColors.gray),
+                              const SizedBox(width: 5),
+                              Text(
+                                () {
+                                  final date = DateTime.parse(update['created_at'].toString()).toLocal();
+                                  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                                  return '${date.day} ${months[date.month - 1]} ${date.year}';
+                                }(),
+                                style: const TextStyle(color: AppColors.gray, fontSize: 11),
+                              ),
+                            ]),
+                          ],
                         ]),
                       ),
                     ],
