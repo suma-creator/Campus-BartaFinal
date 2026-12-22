@@ -19,10 +19,12 @@ class PushNotificationService {
   static final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
-    'campus_barta_updates',
+    'campus_barta_updates_v2',
     'Campus Barta updates',
     description: 'Academic notices and class announcements',
     importance: Importance.high,
+    playSound: true,
+    enableVibration: true,
   );
 
   static StreamSubscription<String>? _tokenSubscription;
@@ -61,16 +63,19 @@ class PushNotificationService {
 
     _messageSubscription ??= FirebaseMessaging.onMessage.listen((message) async {
       final notification = message.notification;
-      if (notification == null) {
-        debugPrint('[FCM] Foreground message received without notification payload.');
+      debugPrint('[FCM] Foreground message received: id=${message.messageId}, hasNotification=${notification != null}, data=${message.data}');
+      final title = notification?.title ?? message.data['title']?.toString();
+      final body = notification?.body ?? message.data['body']?.toString();
+      if ((title == null || title.isEmpty) && (body == null || body.isEmpty)) {
+        debugPrint('[FCM] Foreground message has no displayable title/body.');
         return;
       }
       final payload = jsonEncode(message.data);
       try {
         await _local.show(
           id: message.messageId.hashCode,
-          title: notification.title ?? 'Campus Barta',
-          body: notification.body ?? '',
+          title: title ?? 'Campus Barta',
+          body: body ?? 'You have a new update.',
           notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
               _channel.id,
@@ -78,6 +83,8 @@ class PushNotificationService {
               channelDescription: _channel.description,
               importance: Importance.high,
               priority: Priority.high,
+              playSound: true,
+              enableVibration: true,
               // flutter_local_notifications expects a resource name, not
               // an Android resource reference such as @mipmap/ic_launcher.
               icon: 'ic_launcher',
