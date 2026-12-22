@@ -180,8 +180,8 @@ class _LoginScreenState extends State<LoginScreen> {
               alignment: Alignment.topCenter,
               child: Container(
                 height: 230,
-                decoration: const BoxDecoration(
-                  color: AppColors.charcoal,
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.charcoal : AppColors.white,
                   borderRadius: BorderRadius.vertical(
                     bottom: Radius.circular(34),
                   ),
@@ -251,10 +251,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       const SizedBox(height: 14),
 
-                      const Text(
+                      Text(
                         'Campus Barta',
                         style: TextStyle(
-                          color: AppColors.white,
+                          color: isDark ? AppColors.white : AppColors.charcoal,
                           fontSize: 28,
                           fontWeight: FontWeight.w800,
                           letterSpacing: .2,
@@ -269,9 +269,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: isDark ? AppColors.white : Colors.black,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          shadows: [
-                            Shadow(color: Color(0x66000000), blurRadius: 3, offset: Offset(0, 1)),
-                          ],
+                          shadows: isDark
+                              ? const [Shadow(color: Color(0x66000000), blurRadius: 3, offset: Offset(0, 1))]
+                              : const [],
                         ),
                       ),
 
