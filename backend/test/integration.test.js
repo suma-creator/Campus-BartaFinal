@@ -165,6 +165,23 @@ test('result workflow and access control', { skip }, async (t) => {
     await assert.rejects(pool.query('update audit_logs set action=$1', ['x']), /append-only/);
   });
 
+  await t.test('notice board deletion is admin-only and removes the notice', async () => {
+    const created = await call(ADMIN, 'POST', '/api/notices', {
+      title: 'Integration test notice',
+      body: 'Temporary notice used to verify admin deletion.',
+      category: 'general',
+      audience: 'university',
+      status: 'draft',
+      is_pinned: false
+    });
+    assert.equal(created.status, 201);
+    const noticeId = created.body.notice.id;
+
+    assert.equal((await call(A, 'DELETE', `/api/notices/${noticeId}`)).status, 403);
+    assert.equal((await call(ADMIN, 'DELETE', `/api/notices/${noticeId}`)).status, 200);
+    assert.equal((await call(ADMIN, 'DELETE', `/api/notices/${noticeId}`)).status, 404);
+  });
+
   await t.test('RLS is on for every table', async () => {
     const { rows } = await pool.query(`select tablename from pg_tables where schemaname='public' and not rowsecurity`);
     assert.deepEqual(rows, []);
