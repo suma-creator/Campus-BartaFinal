@@ -200,7 +200,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: () => themeController.setMode(
                       isDark ? ThemeMode.light : ThemeMode.dark,
                     ),
-                    color: AppColors.white,
+                    color: isDark ? AppColors.white : AppColors.charcoal,
                     icon: Icon(isDark
                         ? Icons.light_mode_outlined
                         : Icons.dark_mode_outlined),
