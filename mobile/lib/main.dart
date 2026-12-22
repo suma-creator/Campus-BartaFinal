@@ -26,54 +26,11 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  String? startupError;
-
-  // Firebase and push notifications are optional for opening the app.
-  // A push setup problem must never prevent the login screen from appearing.
-  try {
-    await Firebase.initializeApp();
-    try {
-      await PushNotificationService.initialize();
-    } catch (error, stack) {
-      debugPrint('Push notification initialization failed: $error');
-      debugPrintStack(stackTrace: stack);
-    }
-  } catch (error, stack) {
-    debugPrint('Firebase initialization failed: $error');
-    debugPrintStack(stackTrace: stack);
-  }
-
-  try {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      publishableKey: supabaseAnonKey,
-      authOptions: const FlutterAuthClientOptions(
-        authFlowType: AuthFlowType.implicit,
-      ),
-    );
-    await themeController.load();
-    await languageController.load();
-  } catch (error, stack) {
-    startupError = error.toString();
-    debugPrint('Campus Barta startup failed: $error');
-    debugPrintStack(stackTrace: stack);
-  }
-
-  ApiClient.onSessionExpired = () {
-    navigatorKey.currentState?.pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
-  };
-
-  runApp(CampusBartaApp(startupError: startupError));
+  runApp(const CampusBartaApp());
 }
 
 class CampusBartaApp extends StatefulWidget {
-  const CampusBartaApp({super.key, this.startupError});
-
-  final String? startupError;
+  const CampusBartaApp({super.key});
 
   @override
   State<CampusBartaApp> createState() => _CampusBartaAppState();
@@ -85,55 +42,77 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
   bool _splashFinished = false;
 
   Future<AppUser?> _loadInitialUser() async {
-    final userFuture = AuthService.savedUser();
-    await Future<void>.delayed(const Duration(milliseconds: 1100));
-    final user = await userFuture;
-
-    // Existing signed-in users may open the app without logging in again.
-    // Register their FCM token silently if notification permission was
-    // already granted on this device.
+    final user = await AuthService.savedUser();
     if (user != null) {
       unawaited(PushNotificationService.registerIfPermissionGranted());
     }
-
     return user;
+  }
+
+  Future<AppUser?> _initializeAndLoadUser() async {
+    // Start the UI before network-backed SDK initialization so the branded
+    // splash is visible immediately, even on a cold app launch.
+    try {
+      await Firebase.initializeApp();
+      try {
+        await PushNotificationService.initialize();
+      } catch (error, stack) {
+        debugPrint('Push notification initialization failed: $error');
+        debugPrintStack(stackTrace: stack);
+      }
+    } catch (error, stack) {
+      debugPrint('Firebase initialization failed: $error');
+      debugPrintStack(stackTrace: stack);
+    }
+
+    await Supabase.initialize(
+      url: supabaseUrl,
+      publishableKey: supabaseAnonKey,
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+      ),
+    );
+    await themeController.load();
+    await languageController.load();
+
+    ApiClient.onSessionExpired = () {
+      navigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    };
+
+    PushNotificationService.onNotificationTap = _handleNotificationTap;
+    unawaited(PushNotificationService.handleInitialMessage());
+
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (state) {
+        final hasSession =
+            Supabase.instance.client.auth.currentSession != null;
+        if (hasSession &&
+            (state.event == AuthChangeEvent.signedIn ||
+                state.event == AuthChangeEvent.initialSession)) {
+          unawaited(PushNotificationService.requestPermissionAndRegister());
+        }
+        if (!mounted) return;
+        if (state.event == AuthChangeEvent.passwordRecovery) {
+          setState(() {
+            _initialUser = AuthService.savedUser();
+          });
+        }
+      },
+    );
+
+    return _loadInitialUser();
   }
 
   @override
   void initState() {
     super.initState();
-    _initialUser = _loadInitialUser();
+    _initialUser = _initializeAndLoadUser();
     Future<void>.delayed(const Duration(seconds: 5)).then((_) {
       if (mounted) setState(() => _splashFinished = true);
     });
-    PushNotificationService.onNotificationTap = _handleNotificationTap;
-    unawaited(PushNotificationService.handleInitialMessage());
-    if (widget.startupError == null) {
-      _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
-        (state) {
-          final hasSession =
-              Supabase.instance.client.auth.currentSession != null;
-          if (hasSession &&
-              (state.event == AuthChangeEvent.signedIn ||
-                  state.event == AuthChangeEvent.initialSession)) {
-            unawaited(PushNotificationService.requestPermissionAndRegister());
-          }
-          if (!mounted) return;
-
-          // Initial session restoration is already handled by _initialUser.
-          // LoginScreen performs the one navigation after a successful login.
-          // Reloading the root FutureBuilder on signedIn/initialSession here
-          // races that navigation and briefly replaces the app with the splash
-          // screen, which can look like the UI is jumping between screens.
-          // Only password recovery needs an explicit profile reload.
-          if (state.event == AuthChangeEvent.passwordRecovery) {
-            setState(() {
-              _initialUser = AuthService.savedUser();
-            });
-          }
-        },
-      );
-    }
   }
 
   void _handleNotificationTap(Map<String, dynamic> data) {
@@ -178,9 +157,7 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
               ],
               home: !_splashFinished
                   ? const CstuSplashScreen()
-                  : widget.startupError != null
-                      ? _StartupErrorScreen(message: widget.startupError!)
-                      : FutureBuilder<AppUser?>(
+                  : FutureBuilder<AppUser?>(
                       future: _initialUser,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
