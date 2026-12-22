@@ -192,9 +192,21 @@ class _LoginScreenState extends State<LoginScreen> {
                       languageController.locale?.languageCode == 'bn' ? 'en' : 'bn',
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.white,
-                      side: BorderSide(color: AppColors.white.withOpacity(.55)),
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.charcoal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      side: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.2,
+                      ),
                       shape: const StadiumBorder(),
+                      textStyle: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
                     ),
                     child: Text(
                       languageController.locale?.languageCode == 'bn'
