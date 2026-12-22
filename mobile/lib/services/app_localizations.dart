@@ -205,6 +205,7 @@ class AppLocalizations {
   String get logout => isBangla ? 'লগআউট' : 'Logout';
   String get retry => isBangla ? 'আবার চেষ্টা করুন' : 'Retry';
   String get unableToConnect => isBangla ? 'Campus Barta-তে সংযোগ করা যাচ্ছে না।' : 'Unable to connect to Campus Barta.';
+  String get welcome => isBangla ? 'স্বাগতম' : 'Welcome';
   String get welcomeBack => isBangla ? 'আবারও স্বাগতম' : 'Welcome back';
   String get signInSubtitle => isBangla ? 'আপনার বিশ্ববিদ্যালয় অ্যাকাউন্ট দিয়ে প্রবেশ করুন' : 'Sign in with your university account';
   String get emailAddress => isBangla ? 'ইমেইল ঠিকানা' : 'Email address';
