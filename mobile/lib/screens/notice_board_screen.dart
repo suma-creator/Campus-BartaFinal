@@ -26,7 +26,37 @@ class _NoticeBoardScreenState extends State<NoticeBoardScreen>{
   if(ok==true){try{await NoticeService.save(id:n?.id,title:title.text,body:body.text,category:cat,pinned:pin);await _load();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
   title.dispose();body.dispose();
  }
- Future<void> _delete(CampusNotice n) async {final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Delete notice?'),content:Text(n.title),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Delete'))]));if(yes==true){await NoticeService.delete(n.id);await _load();}}
+ Future<void> _delete(CampusNotice n) async {
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Delete notice?'),
+      content: Text('“${n.title}” will be permanently removed from the Notice Board.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error),
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  if (yes != true || !mounted) return;
+  try {
+    await NoticeService.delete(n.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Notice deleted successfully')),
+    );
+    await _load();
+  } catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not delete notice: $e')),
+    );
+  }
+ }
  @override Widget build(BuildContext context)=>Scaffold(
   appBar:AppBar(title:const Text('Notice Board'),actions:[IconButton(onPressed:_load,icon:const Icon(Icons.refresh))]),
   floatingActionButton:widget.isAdmin?FloatingActionButton.extended(onPressed:()=>_compose(),icon:const Icon(Icons.add),label:const Text('New notice')):null,
