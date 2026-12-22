@@ -1,6 +1,7 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/app_localizations.dart';
@@ -25,11 +26,24 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   bool _sendingReset = false;
   bool _obscurePassword = true;
+  bool _hasLoggedInBefore = false;
 
   String? _error;
   String? _statusMessage;
 
   Timer? _wakeUpTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((preferences) {
+      if (!mounted) return;
+      setState(() {
+        _hasLoggedInBefore =
+            preferences.getBool('campus_barta_has_logged_in') ?? false;
+      });
+    });
+  }
 
   Future<void> _login() async {
     if (_identifier.text.trim().isEmpty || _password.text.isEmpty) {
@@ -62,6 +76,10 @@ class _LoginScreenState extends State<LoginScreen> {
         _identifier.text.trim(),
         _password.text,
       );
+
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool('campus_barta_has_logged_in', true);
+      _hasLoggedInBefore = true;
 
       // The app uses its own JWT login, not a Supabase Auth session.
       // Register the device token here after the user session is available.
@@ -270,7 +288,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                strings.welcomeBack,
+                                _hasLoggedInBefore ? strings.welcomeBack : strings.welcome,
                                 style: theme.textTheme.headlineSmall
                                     ?.copyWith(
                                   fontWeight: FontWeight.w800,
