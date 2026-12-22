@@ -40,6 +40,7 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
   StreamSubscription<AuthState>? _authSubscription;
   late Future<AppUser?> _initialUser;
   bool _splashFinished = false;
+  bool _supabaseReady = false;
 
   Future<AppUser?> _loadInitialUser() async {
     final user = await AuthService.savedUser();
@@ -53,7 +54,7 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
     // Start the UI before network-backed SDK initialization so the branded
     // splash is visible immediately, even on a cold app launch.
     try {
-      await Firebase.initializeApp();
+      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
       try {
         await PushNotificationService.initialize();
       } catch (error, stack) {
@@ -65,13 +66,16 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
       debugPrintStack(stackTrace: stack);
     }
 
-    await Supabase.initialize(
-      url: supabaseUrl,
-      publishableKey: supabaseAnonKey,
-      authOptions: const FlutterAuthClientOptions(
-        authFlowType: AuthFlowType.implicit,
-      ),
-    );
+    if (!_supabaseReady) {
+      await Supabase.initialize(
+        url: supabaseUrl,
+        publishableKey: supabaseAnonKey,
+        authOptions: const FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+        ),
+      );
+      _supabaseReady = true;
+    }
     await themeController.load();
     await languageController.load();
 
@@ -85,6 +89,7 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
     PushNotificationService.onNotificationTap = _handleNotificationTap;
     unawaited(PushNotificationService.handleInitialMessage());
 
+    await _authSubscription?.cancel();
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
       (state) {
         final hasSession =
