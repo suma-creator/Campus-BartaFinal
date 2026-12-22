@@ -19,7 +19,8 @@ import 'services/auth_service.dart';
 import 'services/language_controller.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
-import 'widgets/cstu_splash_screen.dart';
+import 'widgets/brand_splash_screen.dart';
+import 'widgets/app_loading_screen.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -81,6 +82,7 @@ class CampusBartaApp extends StatefulWidget {
 class _CampusBartaAppState extends State<CampusBartaApp> {
   StreamSubscription<AuthState>? _authSubscription;
   late Future<AppUser?> _initialUser;
+  bool _splashFinished = false;
 
   Future<AppUser?> _loadInitialUser() async {
     final userFuture = AuthService.savedUser();
@@ -101,6 +103,9 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
   void initState() {
     super.initState();
     _initialUser = _loadInitialUser();
+    Future<void>.delayed(const Duration(seconds: 5)).then((_) {
+      if (mounted) setState(() => _splashFinished = true);
+    });
     PushNotificationService.onNotificationTap = _handleNotificationTap;
     unawaited(PushNotificationService.handleInitialMessage());
     if (widget.startupError == null) {
@@ -171,13 +176,15 @@ class _CampusBartaAppState extends State<CampusBartaApp> {
                 GlobalWidgetsLocalizations.delegate,
                 GlobalCupertinoLocalizations.delegate,
               ],
-              home: widget.startupError != null
-                  ? _StartupErrorScreen(message: widget.startupError!)
-                  : FutureBuilder<AppUser?>(
+              home: !_splashFinished
+                  ? const CstuSplashScreen()
+                  : widget.startupError != null
+                      ? _StartupErrorScreen(message: widget.startupError!)
+                      : FutureBuilder<AppUser?>(
                       future: _initialUser,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
-                          return const CstuSplashScreen();
+                          return const AppLoadingScreen();
                         }
                         if (snapshot.hasError) {
                           return Scaffold(
