@@ -160,7 +160,9 @@ class _SplashArtworkPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.8
       ..color = gold.withOpacity(dark ? .24 : .22);
-    final center = Offset(size.width / 2, size.height * .46);
+    // The logo is the first 142px item in the vertically centered brand column.
+    // Its center sits 56px above the column center; align the orbit to that point.
+    final center = Offset(size.width / 2, size.height * .46 - 56);
     for (final radius in [size.width * .22, size.width * .32, size.width * .44]) {
       canvas.drawCircle(center, radius, ring);
     }
