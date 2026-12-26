@@ -169,7 +169,7 @@ async function notifyCrBatch({ departmentId, batch, section, title, body, id }) 
       `select id from public.users
         where role='student' and status='active' and deleted_at is null
           and department_id=$1 and batch=$2
-          and coalesce(section,'')=coalesce($3,'')`,
+          and ($3::text is null or section=$3)`,
       [departmentId, batch, section || null]
     );
     await sendToUsers(rows.map((row) => row.id), {
