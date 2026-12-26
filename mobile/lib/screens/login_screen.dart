@@ -81,16 +81,9 @@ class _LoginScreenState extends State<LoginScreen> {
       await preferences.setBool('campus_barta_has_logged_in', true);
       _hasLoggedInBefore = true;
 
-      // The app uses its own JWT login, not a Supabase Auth session.
-      // Register the device token here after the user session is available.
-      try {
-        await PushNotificationService.requestPermissionAndRegister();
-      } catch (error) {
-        debugPrint('Could not register push notifications after login: $error');
-      }
-
       if (!mounted) return;
 
+      // Show the signed-in screen first; permission UI must not delay navigation.
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => user.mustChangePassword
@@ -99,6 +92,16 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         (route) => false,
       );
+
+      // Ask after successful login and after the home screen is visible.
+      unawaited(Future<void>.delayed(const Duration(milliseconds: 700), () async {
+        try {
+          await PushNotificationService.requestPermissionAndRegister();
+        } catch (error, stack) {
+          debugPrint('Could not request/register push notifications: $error');
+          debugPrintStack(stackTrace: stack);
+        }
+      }));
     } catch (e) {
       if (!mounted) return;
 
