@@ -219,6 +219,25 @@ class _CrAnnouncementsScreenState extends State<CrAnnouncementsScreen> {
   }
 
   Future<void> _delete(CrAnnouncement item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('Delete class update?')),
+        content: Text(tr('Are you sure you want to delete this class update? This action cannot be undone.')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('Delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     try {
       await CrAnnouncementsService.delete(item.id);
       await _load();
