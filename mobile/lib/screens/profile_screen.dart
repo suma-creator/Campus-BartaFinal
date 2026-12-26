@@ -157,6 +157,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(
         title: Text(strings.profile),
         actions: [
+          IconButton(
+            tooltip: 'Refresh profile',
+            onPressed: _loading || _saving ? null : () {
+              if (_isTeacher) {
+                _loadTeacherProfile();
+              } else {
+                setState(() {
+                  _name.text = widget.user.name;
+                  _email.text = widget.user.email;
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Profile refreshed.')),
+                );
+              }
+            },
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           TextButton.icon(
             onPressed: _saving ? null : () {
               if (_editing) {
