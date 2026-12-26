@@ -240,6 +240,11 @@ class _AdminDashboardState extends State<_AdminDashboard> {
     _loadAttention();
   }
 
+  Future<void> _refreshDashboard() async {
+    if (mounted) setState(() => _attentionLoading = true);
+    await _loadAttention();
+  }
+
   Future<void> _loadAttention() async {
     try {
       final response = await ApiClient.get('/admin/needs-attention');
@@ -312,6 +317,11 @@ class _AdminDashboardState extends State<_AdminDashboard> {
         ),
         actions: [
           ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
+          IconButton(
+            tooltip: _tr(context, 'Refresh dashboard'),
+            onPressed: _attentionLoading ? null : _refreshDashboard,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           IconButton(
             tooltip: _tr(context, 'My profile'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
@@ -787,6 +797,10 @@ class _StudentDashboardState extends State<_StudentDashboard> {
     _loadClassUpdates();
   }
 
+  Future<void> _refreshDashboard() async {
+    await Future.wait([_loadTodayRoutine(), _loadClassUpdates()]);
+  }
+
   Future<void> _loadClassUpdates() async {
     try {
       final response = await ApiClient.get('/cr-announcements');
@@ -977,6 +991,11 @@ class _StudentDashboardState extends State<_StudentDashboard> {
         ),
         actions: [
           ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
+          IconButton(
+            tooltip: _tr(context, 'Refresh dashboard'),
+            onPressed: (_routineLoading || _updatesLoading) ? null : _refreshDashboard,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
             onPressed: _openNotifications,
@@ -1396,6 +1415,8 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
     _loadTodayRoutine();
   }
 
+  Future<void> _refreshDashboard() => _loadTodayRoutine();
+
   Future<void> _loadTodayRoutine() async {
     try {
       final entries = await RoutineService.getEntries();
@@ -1565,6 +1586,11 @@ class _TeacherDashboardState extends State<_TeacherDashboard> {
         ),
         actions: [
           ..._homePreferenceActions(context, widget.user, widget.onLogout, widget.onTheme),
+          IconButton(
+            tooltip: _tr(context, 'Refresh dashboard'),
+            onPressed: _routineLoading ? null : _refreshDashboard,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           IconButton(
             tooltip: _tr(context, 'Notifications'),
             onPressed: _openTeacherNotifications,
