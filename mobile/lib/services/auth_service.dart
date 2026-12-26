@@ -90,40 +90,12 @@ class AuthServiceException implements Exception {
 class AuthService {
   static final _supabase = Supabase.instance.client;
 
-  // Render's free service can sleep between visits. Wake it before
-  // submitting credentials so a cold start is never reported as a bad password.
-  static Future<void> _waitForBackend() async {
-    final healthUrl = baseUrl.replaceFirst(RegExp(r'/api/?$'), '/health');
-    for (var attempt = 0; attempt < 9; attempt++) {
-      try {
-        final response = await http
-            .get(Uri.parse(healthUrl), headers: const {'Accept': 'application/json'})
-            .timeout(const Duration(seconds: 7));
-        if (response.statusCode < 500 && response.statusCode != 429) {
-          return;
-        }
-      } catch (_) {
-        // Retry while Render starts the sleeping service.
-      }
-      if (attempt < 8) {
-        await Future<void>.delayed(
-          Duration(seconds: attempt < 3 ? attempt + 1 : 4),
-        );
-      }
-    }
-    throw AuthServiceException(
-      'Campus Barta server is taking longer than usual to start. Please wait a moment and try again.',
-    );
-  }
-
   // Login using Student ID or Email through Campus Barta Backend.
   static Future<AppUser> login(
     String identifier,
     String password,
   ) async {
     try {
-      await _waitForBackend();
-
       http.Response response;
       for (var attempt = 0; ; attempt++) {
         response = await http
@@ -138,15 +110,14 @@ class AuthService {
                 'password': password,
               }),
             )
-            .timeout(const Duration(seconds: 30));
+            .timeout(const Duration(seconds: 90));
 
         if (response.statusCode < 500 ||
             attempt >= 1 ||
             ![502, 503, 504].contains(response.statusCode)) {
           break;
         }
-        await Future<void>.delayed(const Duration(seconds: 2));
-        await _waitForBackend();
+        await Future<void>.delayed(const Duration(seconds: 1));
       }
 
       dynamic data;
