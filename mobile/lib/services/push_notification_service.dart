@@ -19,7 +19,7 @@ class PushNotificationService {
   static final FlutterLocalNotificationsPlugin _local =
       FlutterLocalNotificationsPlugin();
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
-    'campus_barta_updates_v2',
+    'campus_barta_updates_v3',
     'Campus Barta updates',
     description: 'Academic notices and class announcements',
     importance: Importance.max,
@@ -66,7 +66,7 @@ class PushNotificationService {
               priority: Priority.max,
               playSound: true,
               enableVibration: true,
-              icon: 'ic_launcher',
+              icon: 'ic_stat_notification',
             ),
           ),
           payload: jsonEncode(message.data),
@@ -86,7 +86,7 @@ class PushNotificationService {
     _initialized = true;
 
     try {
-      const androidSettings = AndroidInitializationSettings('ic_launcher');
+      const androidSettings = AndroidInitializationSettings('ic_stat_notification');
       await _local.initialize(
         settings: const InitializationSettings(android: androidSettings),
         onDidReceiveNotificationResponse: (response) {
