@@ -10,7 +10,7 @@ import 'auth_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Android displays FCM notification payloads while the app is backgrounded.
+  // Notification payloads are displayed by Android when the app is backgrounded.
 }
 
 class PushNotificationService {
@@ -22,7 +22,7 @@ class PushNotificationService {
     'campus_barta_updates_v2',
     'Campus Barta updates',
     description: 'Academic notices and class announcements',
-    importance: Importance.high,
+    importance: Importance.max,
     playSound: true,
     enableVibration: true,
   );
@@ -31,49 +31,30 @@ class PushNotificationService {
   static StreamSubscription<RemoteMessage>? _messageSubscription;
   static StreamSubscription<RemoteMessage>? _openedSubscription;
   static bool _initialized = false;
+  static bool _localReady = false;
 
-  /// The app supplies navigation so this service stays independent of screens.
   static void Function(Map<String, dynamic> data)? onNotificationTap;
 
   static Future<void> initialize() async {
+    if (_initialized) return;
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
-    const androidSettings = AndroidInitializationSettings('ic_launcher');
-    await _local.initialize(
-      settings: const InitializationSettings(android: androidSettings),
-      onDidReceiveNotificationResponse: (response) {
-        final raw = response.payload;
-        if (raw == null || raw.isEmpty) return;
-        try {
-          final decoded = jsonDecode(raw);
-          if (decoded is Map) {
-            onNotificationTap?.call(Map<String, dynamic>.from(decoded));
-          }
-        } catch (error) {
-          debugPrint('Could not read local notification payload: $error');
-        }
-      },
-    );
-    await _local
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(_channel);
-
     await FirebaseMessaging.instance.setAutoInitEnabled(true);
 
+    // Subscribe to FCM before initializing the optional local-notification
+    // plugin. A local plugin/channel failure must not disable FCM listeners.
     _messageSubscription ??= FirebaseMessaging.onMessage.listen((message) async {
       final notification = message.notification;
-      debugPrint('[FCM] Foreground message received: id=${message.messageId}, hasNotification=${notification != null}, data=${message.data}');
       final title = notification?.title ?? message.data['title']?.toString();
       final body = notification?.body ?? message.data['body']?.toString();
-      if ((title == null || title.isEmpty) && (body == null || body.isEmpty)) {
-        debugPrint('[FCM] Foreground message has no displayable title/body.');
+      debugPrint('[FCM] Foreground message: id=${message.messageId}, titlePresent=${title?.isNotEmpty == true}, bodyPresent=${body?.isNotEmpty == true}');
+      if (!_localReady || ((title == null || title.isEmpty) &&
+          (body == null || body.isEmpty))) {
+        debugPrint('[FCM] Foreground display skipped: localReady=$_localReady');
         return;
       }
-      final payload = jsonEncode(message.data);
       try {
         await _local.show(
-          id: message.messageId.hashCode,
+          id: message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch.remainder(2147483647),
           title: title ?? 'Campus Barta',
           body: body ?? 'You have a new update.',
           notificationDetails: NotificationDetails(
@@ -81,35 +62,58 @@ class PushNotificationService {
               _channel.id,
               _channel.name,
               channelDescription: _channel.description,
-              importance: Importance.high,
-              priority: Priority.high,
+              importance: Importance.max,
+              priority: Priority.max,
               playSound: true,
               enableVibration: true,
-              // flutter_local_notifications expects a resource name, not
-              // an Android resource reference such as @mipmap/ic_launcher.
               icon: 'ic_launcher',
             ),
           ),
-          payload: payload,
+          payload: jsonEncode(message.data),
         );
-        debugPrint('[FCM] Foreground notification displayed.');
+        debugPrint('[FCM] Foreground local notification displayed.');
       } catch (error, stack) {
-        debugPrint('[FCM] Could not display foreground notification: $error');
+        debugPrint('[FCM] Foreground local notification failed: $error');
         debugPrintStack(stackTrace: stack);
       }
     });
 
-    _openedSubscription ??=
-        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+    _openedSubscription ??= FirebaseMessaging.onMessageOpenedApp.listen((message) {
       onNotificationTap?.call(Map<String, dynamic>.from(message.data));
     });
-
     _tokenSubscription ??=
         FirebaseMessaging.instance.onTokenRefresh.listen(_registerToken);
     _initialized = true;
+
+    try {
+      const androidSettings = AndroidInitializationSettings('ic_launcher');
+      await _local.initialize(
+        settings: const InitializationSettings(android: androidSettings),
+        onDidReceiveNotificationResponse: (response) {
+          final raw = response.payload;
+          if (raw == null || raw.isEmpty) return;
+          try {
+            final decoded = jsonDecode(raw);
+            if (decoded is Map) {
+              onNotificationTap?.call(Map<String, dynamic>.from(decoded));
+            }
+          } catch (error) {
+            debugPrint('[FCM] Could not read local notification payload: $error');
+          }
+        },
+      );
+      final android = _local.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await android?.createNotificationChannel(_channel);
+      _localReady = true;
+      debugPrint('[FCM] Local notification channel initialized: ${_channel.id}');
+    } catch (error, stack) {
+      _localReady = false;
+      debugPrint('[FCM] Local notification setup failed: $error');
+      debugPrintStack(stackTrace: stack);
+    }
   }
 
-  /// Handles an FCM notification that launched the app from a terminated state.
   static Future<void> handleInitialMessage() async {
     if (!_initialized) return;
     try {
@@ -118,69 +122,74 @@ class PushNotificationService {
         onNotificationTap?.call(Map<String, dynamic>.from(message.data));
       }
     } catch (error) {
-      debugPrint('Could not read initial FCM notification: $error');
+      debugPrint('[FCM] Could not read initial message: $error');
     }
   }
 
   static Future<void> requestPermissionAndRegister() async {
-    // Do not register an FCM token before a user session exists.
-    if (await AuthService.token() == null) return;
+    if (await AuthService.token() == null) {
+      debugPrint('[FCM] Skip permission/token registration: no app session.');
+      return;
+    }
 
-    final settings = await FirebaseMessaging.instance.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    try {
+      final android = _local.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final localPermission = await android?.requestNotificationsPermission();
+      final settings = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+      debugPrint('[FCM] Permission: firebase=${settings.authorizationStatus}, androidLocal=$localPermission');
 
-    debugPrint('[FCM] Notification permission: ${settings.authorizationStatus}.');
-    if (settings.authorizationStatus == AuthorizationStatus.authorized ||
-        settings.authorizationStatus == AuthorizationStatus.provisional) {
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null && token.isNotEmpty) {
-        await _registerToken(token);
-      } else {
-        debugPrint('[FCM] Firebase returned an empty registration token.');
+      final current = await FirebaseMessaging.instance.getNotificationSettings();
+      final allowed = current.authorizationStatus == AuthorizationStatus.authorized ||
+          current.authorizationStatus == AuthorizationStatus.provisional;
+      if (!allowed) {
+        debugPrint('[FCM] Notifications are blocked by OS/user settings.');
+        return;
       }
-    } else {
-      debugPrint('[FCM] Permission not granted; device token was not registered.');
+      await _registerCurrentToken();
+    } catch (error, stack) {
+      debugPrint('[FCM] Permission/token registration failed: $error');
+      debugPrintStack(stackTrace: stack);
     }
   }
 
-  /// Registers the current token on app startup only when the user has
-  /// already granted notification permission. This avoids showing a
-  /// permission prompt every time the app is opened.
   static Future<void> registerIfPermissionGranted() async {
     if (await AuthService.token() == null) return;
-
     try {
-      final settings =
-          await FirebaseMessaging.instance.getNotificationSettings();
-      if (settings.authorizationStatus != AuthorizationStatus.authorized &&
-          settings.authorizationStatus != AuthorizationStatus.provisional) {
-        return;
-      }
-
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null && token.isNotEmpty) {
-        await _registerToken(token);
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional) {
+        await _registerCurrentToken();
       }
     } catch (error) {
-      debugPrint('Could not register existing push permission: $error');
+      debugPrint('[FCM] Existing permission/token check failed: $error');
     }
+  }
+
+  static Future<void> _registerCurrentToken() async {
+    final token = await FirebaseMessaging.instance.getToken();
+    if (token == null || token.isEmpty) {
+      debugPrint('[FCM] Firebase returned an empty device token.');
+      return;
+    }
+    await _registerToken(token);
   }
 
   static Future<void> _registerToken(String token) async {
-    // Token refresh can fire while signed out; wait for the next login event.
     if (await AuthService.token() == null) return;
-
     try {
       await ApiClient.post(
         '/push-tokens',
         body: {'token': token, 'platform': defaultTargetPlatform.name},
       );
-      debugPrint('[FCM] Device token registered with Campus Barta API.');
+      debugPrint('[FCM] Device token successfully registered with API.');
     } catch (error) {
-      debugPrint('FCM token registration deferred: $error');
+      debugPrint('[FCM] Device token registration failed/deferred: $error');
     }
   }
 
@@ -190,7 +199,7 @@ class PushNotificationService {
     try {
       await ApiClient.delete('/push-tokens', body: {'token': token});
     } catch (error) {
-      debugPrint('FCM token removal failed: $error');
+      debugPrint('[FCM] Device token removal failed: $error');
     }
   }
 
@@ -199,5 +208,6 @@ class PushNotificationService {
     await _messageSubscription?.cancel();
     await _openedSubscription?.cancel();
     _initialized = false;
+    _localReady = false;
   }
 }
